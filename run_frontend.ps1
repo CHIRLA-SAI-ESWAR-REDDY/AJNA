@@ -1,6 +1,3 @@
-# PowerShell script to run the Multimodal Eval Engine Frontend
-$ErrorActionPreference = "Stop"
-Write-Host ">>> Starting Multimodal Eval Engine Frontend on http://localhost:5173..." -ForegroundColor Cyan
-
-Set-Location -Path "$PSScriptRoot/frontend"
-npm run dev
+Write-Host "Ajna now starts all local services together."
+& python -B (Join-Path $PSScriptRoot "start.py") @args
+exit $LASTEXITCODE

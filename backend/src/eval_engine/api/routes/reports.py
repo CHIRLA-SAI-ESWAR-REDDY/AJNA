@@ -1,4 +1,6 @@
 """Reports contain only saved observations and reviewer input."""
+import asyncio, math, logging, threading
+from functools import lru_cache
 from fastapi import APIRouter, Depends, HTTPException
 from ...database.connection import get_database
 from .sessions import get_session_or_404, get_session_notes, get_session_rubric, get_evidence
@@ -6,6 +8,32 @@ from .auth import require_roles, authorize_session_request
 from ...models.user import UserRole
 
 router = APIRouter(dependencies=[Depends(require_roles([UserRole.EVALUATOR])), Depends(authorize_session_request)], prefix="/api/sessions", tags=["reports"])
+
+@lru_cache(maxsize=1)
+def report_model():
+    from ...core.nlp.semantic_analyzer import SemanticAnalyzer
+    return SemanticAnalyzer()
+
+_model_lock = threading.Lock()
+
+def whole_answer(observations, reference):
+    text = " ".join(part["text"].strip() for part in observations["transcript"]).strip()
+    if observations["capture_pending"] or not text or not (reference or "").strip():
+        return None
+    try:
+        with _model_lock:
+            analyzer = report_model()
+            model = analyzer.model
+            if model is None:
+                return None
+            for value in (text, reference):
+                if len(model.tokenizer(value, truncation=False)["input_ids"]) > model.max_seq_length:
+                    return None
+            score = analyzer.compute_similarity(text, reference)
+            return round(max(-1.0, min(1.0, score)), 4) if math.isfinite(score) else None
+    except Exception:
+        logging.getLogger(__name__).warning("Whole-answer comparison unavailable")
+        return None
 
 @router.get("/{session_id}/report")
 async def generate_session_report(session_id: str):
@@ -20,9 +48,14 @@ async def generate_session_report(session_id: str):
     duration = None
     if session.started_at is not None and session.ended_at is not None:
         duration = max(0, session.ended_at - session.started_at)
+    observations = summarize(runs, session.config.mode.value)
+    if session.config.mode.value == "interview":
+        observations["whole_answer_similarity"] = await asyncio.to_thread(
+            whole_answer, observations, session.config.reference_answer
+        )
     return {
         "session_id": session_id, "mode": session.config.mode, "status": session.status,
-        "observations": summarize(runs, session.config.mode.value),
+        "observations": observations,
         "prompt": session.config.prompt, "reference_answer": session.config.reference_answer,
         "duration_seconds": duration, "notes": notes, "rubric": rubric,
         "evidence": evidence, "overall_score": None,

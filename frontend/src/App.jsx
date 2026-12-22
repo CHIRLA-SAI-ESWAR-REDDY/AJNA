@@ -1,96 +1,84 @@
-import React, { useState } from 'react';
-import ShowcaseLanding from './components/ShowcaseLanding';
-import AdminCockpit from './components/AdminCockpit';
-import CandidateCockpit from './components/CandidateCockpit';
-import EvaluatorCockpit from './components/EvaluatorCockpit';
-import AjnaAmbientBackground from './components/AjnaAmbientBackground';
-import AuthPortal from './components/AuthPortal';
-import TitleBar from './components/TitleBar';
-import useAuthStore from './stores/authStore';
-import './App.css';
+import {useEffect,useState} from 'react'
+import {ArrowRight, Sun,Moon,LogOut,UserRound,LayoutDashboard,ClipboardList,BookOpen, Settings2,FileText,Mic} from 'lucide-react'
+import useAuthStore from './stores/authStore'
+import AuthPortal from './components/AuthPortal'
+import ShowcaseLanding from './components/ShowcaseLanding'
+import SessionDossiers from './components/SessionDossiers'
+import CandidateCockpit from './components/CandidateCockpit'
+import AdminCockpit from './components/AdminCockpit'
+import TitleBar from './components/TitleBar'
+import {navigation} from './services/workspace'
+import './App.css'
 
-function App() {
-  const { user, token, isAuthenticated, logout, getWsTicket } = useAuthStore();
-  
-  // Start on the professional Showcase & Vision Portal on launch
-  const [activeView, setActiveView] = useState('showcase');
-
-  const handleLogout = () => {
-    logout();
-    setActiveView('showcase');
-  };
-
-  const handleRoleNavigation = (targetView) => {
-    const account = useAuthStore.getState();
-    if (['candidate', 'evaluator', 'admin'].includes(targetView) &&
-        (!account.isAuthenticated || account.user?.role !== targetView)) {
-      setActiveView('auth');
-      return;
-    }
-    setActiveView(targetView);
-  };
-
-  const renderContent = () => {
-    // 1. Showcase & Vision Landing Experience
-    if (activeView === 'showcase') {
-      return (
-        <ShowcaseLanding 
-          onSelectRole={handleRoleNavigation} 
-          user={user} 
-        />
-      );
-    }
-
-    if (activeView === 'auth') {
-      return <AuthPortal onLoginSuccess={handleRoleNavigation} onBack={() => setActiveView('showcase')} />;
-    }
-
-    // 2. Candidate Assessment Room
-    if (activeView === 'candidate') {
-      return (
-        <CandidateCockpit 
-          user={user || { full_name: 'Sri ram (Candidate #01)', email: 'candidate@antigravity.ai', role: 'candidate' }} 
-          onLogout={handleLogout} 
-          onNavigateRole={handleRoleNavigation} 
-        />
-      );
-    }
-
-    // 3. Admin Governance Hub
-    if (activeView === 'admin') {
-      return (
-        <AdminCockpit 
-          user={user || { full_name: 'Platform Administrator', email: 'admin@antigravity.ai', role: 'admin' }} 
-          onLogout={handleLogout} 
-          onNavigateRole={handleRoleNavigation} 
-        />
-      );
-    }
-
-    // 4. Lead Evaluator Suite (Default active evaluation view)
-    return (
-      <EvaluatorCockpit
-        user={user || { full_name: 'Dr. Mounika (Lead Evaluator)', email: 'evaluator@antigravity.ai', role: 'evaluator' }}
-        token={token}
-        onLogout={handleLogout}
-        onNavigateRole={handleRoleNavigation}
-        getWsTicket={getWsTicket}
-      />
-    );
-  };
-
-  return (
-    <div className="relative w-full h-full overflow-hidden select-none flex flex-col">
-      <TitleBar />
-      {/* Subtle Luminous Background Glow & "AJNA" Typographic Brand Watermark */}
-      <AjnaAmbientBackground />
-      
-      {/* Active Glass Interface */}
-      <div className="relative z-10 w-full flex-1 min-h-0 flex flex-col overflow-hidden">
-        {renderContent()}
-      </div>
-    </div>
-  );
+const icons={Overview:LayoutDashboard,Sessions:ClipboardList,Reports:FileText,Practice:Mic,Guide:BookOpen,Account:UserRound}
+function Brand(){return <span className="brand"><img alt="" src="./mark.svg"/>Ajna</span>}
+function Guide({role}){
+ const steps=role==='candidate'?['Choose a practice question or write your own.','Start the timer. Speak aloud and check your framing with the optional camera preview.','Stop the timer and review your own notes. Nothing is submitted to an evaluator.']:['Open Sessions and choose New session. Select a mode and add a prompt.','Start the session, obtain consent and select a device option. Wait for Streaming before speaking.','Close capture, then finish the session. Open Reports to check that audio, frames and words were saved.','Review the transcript and evidence. Save notes, fill in your rubric and export the report as JSON.']
+ return <><h1>Getting started</h1><div className="card"><h2>{role==='candidate'?'Practice privately':'Run a local session'}</h2>{steps.map((s,i)=><p className="step" key={i}><b>{i+1}</b>{s}</p>)}</div>
+ <div className="card"><h2>What happens to my data?</h2><p>{role==='candidate'?'Practice notes and camera previews stay on this page. Leaving the page clears them.':'Transcripts, timestamps, device counts, notes and ratings are stored in local MongoDB. Raw video and audio are not saved. Exported reports may contain personal information.'}</p><p>Speech recognition and similarity require available local models. Camera observations alone cannot establish misconduct.</p></div></>
 }
 
-export default App;
+function Workspace({user,themeButton}){
+ const {role,full_name,email}=user
+ const pages=navigation(role)
+ const [page,setPage]=useState(pages[0])
+ const [capture,setCapture]=useState(false)
+ const logout=useAuthStore(s=>s.logout)
+ const change=next=>{
+   if(next===page)return
+   if(page==='Practice'&&!window.confirm('Leave practice? This clears the timer and unsaved notes.'))return
+   if(next==='exit')logout()
+   else setPage(next)
+ }
+ useEffect(()=>{document.title=page+' · Ajna';document.getElementById('content')?.focus();window.scrollTo(0,0)},[page])
+ return <div className="shell">
+ <aside className="rail"><Brand/><span className="role">{role} workspace</span>
+ <nav aria-label="Workspace">{pages.map(label=>{const Icon=icons[label];return <button key={label} aria-current={page===label?'page':undefined} disabled={capture} onClick={()=>change(label)}><Icon/>{label}</button>})}</nav>
+ <div className="railFoot"><span className="avatar">{full_name?.[0]}</span><div><strong>{full_name}</strong><small>{role}</small></div></div></aside>
+ <div className="desk"><header className="bar"><span className="context">{role} <span>/</span> {page}</span><div className="row">{themeButton}<button disabled={capture} onClick={()=>change('exit')}><LogOut/>Sign out</button></div></header>
+ <main id="content" tabIndex="-1">
+ {page==='Overview'&&<AdminCockpit open={()=>change('Sessions')}/>}
+ {page==='Practice'&&<CandidateCockpit/>}
+ {['Sessions','Reports'].includes(page)&&<SessionDossiers key={page} reports={page==='Reports'} onCapture={setCapture}/>}
+ {page==='Guide'&&<Guide role={role}/>}
+ {page==='Account'&&<><h1>Account</h1><section className="card"><h2>{full_name}</h2><p>{email}</p><span className="pill">{role}</span><p>Contact your local administrator to change access or account details.</p></section><section className="card"><h2><Settings2/> Appearance</h2><p>Your theme is remembered in this browser.</p>{themeButton}</section></>}
+ </main></div></div>
+}
+
+export default function App(){
+ const {user,isAuthenticated,logout}=useAuthStore()
+ const [view,setView]=useState('home')
+ const [theme,setTheme]=useState(()=>localStorage.getItem('ajna.theme')==='dark'?'dark':'light')
+ const [verifying,setVerifying]=useState(isAuthenticated)
+ const [offline,setOffline]=useState(false)
+ useEffect(()=>{
+   if(!isAuthenticated)document.title='Ajna · Assessment workspace'
+   const onStorage=e=>{if(e.key==='ag_access_token'||e.key===null)location.reload()}
+   window.addEventListener('storage',onStorage)
+   return ()=>window.removeEventListener('storage',onStorage)
+ },[isAuthenticated])
+ useEffect(()=>{document.documentElement.dataset.theme=theme;localStorage.setItem('ajna.theme',theme)},[theme])
+ useEffect(()=>{
+   if(!verifying)return
+   const controller=new AbortController()
+   const token=useAuthStore.getState().token
+   const timeout=setTimeout(()=>{controller.abort();setOffline(true);setVerifying(false)},10000)
+   fetch('http://localhost:8000/api/auth/me',{headers:{Authorization:'Bearer '+token},signal:controller.signal})
+    .then(async r=>{
+      if(controller.signal.aborted)return
+      if([401,403].includes(r.status)){logout();setView('login')}
+      else if(!r.ok)throw Error()
+      else {const current=await r.json();if(!controller.signal.aborted)useAuthStore.setState({user:current})}
+    }).catch(()=>{if(!controller.signal.aborted)setOffline(true)})
+    .finally(()=>{clearTimeout(timeout);if(!controller.signal.aborted)setVerifying(false)})
+   return ()=>{clearTimeout(timeout);controller.abort()}
+ },[verifying,logout])
+ const dark=theme==='dark'
+ const themeButton=<button className="theme" title={dark?'Use light theme':'Use dark theme'} aria-label={dark?'Use light theme':'Use dark theme'} onClick={()=>setTheme(dark?'light':'dark')}>{dark?<Sun/>:<Moon/>}</button>
+ return <>{window.electronAPI&&<TitleBar/>}
+ {verifying?<main role="status">Checking your account…</main>:offline?<main className="card"><h1>Cannot reach Ajna</h1><p>Start the local services with START.cmd, then retry.</p><button onClick={()=>{setOffline(false);setVerifying(true)}}>Retry</button><button onClick={()=>{setOffline(false);logout()}}>Sign out</button></main>:
+ isAuthenticated&&user&&navigation(user.role).length?<Workspace key={user.id} user={user} themeButton={themeButton}/>:
+ <div className="public"><header className="top"><button className="plain" aria-label="Ajna home" onClick={()=>setView('home')}><Brand/></button><div className="row">{themeButton}<button onClick={()=>setView(view==='login'?'register':'login')}>{view==='login'?'Create account':'Sign in'} <ArrowRight/></button></div></header>
+ {view==='home'?<ShowcaseLanding go={setView}/>:<AuthPortal key={view} view={view} go={setView}/>}</div>}
+ </>
+}

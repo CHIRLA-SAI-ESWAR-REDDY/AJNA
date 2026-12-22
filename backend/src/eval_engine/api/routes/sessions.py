@@ -17,17 +17,11 @@ from ...models.user import UserRole
 
 router = APIRouter(dependencies=[Depends(require_roles([UserRole.EVALUATOR])), Depends(authorize_session_request)], prefix="/api/sessions", tags=["sessions"])
 
-# In-memory storage fallback if MongoDB is not reachable
-_sessions_mem_fallback: dict[str, Session] = {}
-
 async def get_session_or_404(session_id: str) -> Session:
     try:
         session = await session_repo.get_session(session_id)
     except Exception as exc:
-        if session_id in _sessions_mem_fallback:
-            return _sessions_mem_fallback[session_id]
         raise HTTPException(503, "Session storage unavailable") from exc
-    session = session or _sessions_mem_fallback.get(session_id)
     if not session:
         raise HTTPException(404, "Session not found")
     return session
@@ -55,18 +49,9 @@ async def _transition(session_id: str, status: SessionStatus):
     try:
         saved = await session_repo.update_status(session_id, status)
     except Exception as exc:
-        if session_id not in _sessions_mem_fallback:
-            raise HTTPException(503, "Session storage unavailable") from exc
-        saved = None
+        raise HTTPException(503, "Session storage unavailable") from exc
     if saved is None:
-        session = _sessions_mem_fallback.get(session_id)
-        if not session:
-            raise HTTPException(404, "Session not found")
-        session.status = status
-        if status == SessionStatus.ACTIVE:
-            session.started_at = time.time()
-        else:
-            session.ended_at = time.time()
+        raise HTTPException(404, "Session not found or transition unavailable")
 
 @router.post("/{session_id}/start")
 async def start_session(session_id: str):

@@ -4,12 +4,6 @@ import math
 import re
 
 try:
-    from sentence_transformers import SentenceTransformer
-    HAS_SENTENCE_TRANSFORMERS = True
-except ImportError:
-    HAS_SENTENCE_TRANSFORMERS = False
-
-try:
     from sklearn.feature_extraction.text import TfidfVectorizer
     from sklearn.metrics.pairwise import cosine_similarity as sklearn_cosine
     HAS_SKLEARN = True
@@ -21,11 +15,12 @@ class SemanticAnalyzer:
         self.model_name = model_name
         self.vectorizer = None
         self.model = None
-        if HAS_SENTENCE_TRANSFORMERS:
-            try:
-                self.model = SentenceTransformer(model_name, local_files_only=True)
-            except Exception:
-                pass
+        try:
+            from sentence_transformers import SentenceTransformer
+            self.model = SentenceTransformer(model_name, local_files_only=True)
+        except Exception as exc:
+            import logging
+            logging.getLogger(__name__).warning("Semantic model unavailable (%s)", type(exc).__name__)
         
         if not self.model and HAS_SKLEARN:
             self.vectorizer = TfidfVectorizer()

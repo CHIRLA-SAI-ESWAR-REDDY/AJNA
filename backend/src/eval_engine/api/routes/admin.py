@@ -75,26 +75,15 @@ async def get_system_stats():
         user_count = await get_users_collection().count_documents({})
         session_count = await get_sessions_collection().count_documents({})
         evidence_count = await get_evidence_logs_collection().count_documents({})
-        telemetry_count = await get_audit_telemetry_collection().count_documents({})
+        telemetry_count = await db.capture_runs.count_documents({})
     except Exception as e:
         logger.warning(f"Error fetching MongoDB stats: {e}")
         mongo_status = "DEGRADED"
 
     total_query_ms = round((time.perf_counter() - t_start) * 1000, 2)
 
-    engines = [
-        {"name": "SigLIP2 Vision Embedder", "status": "ACTIVE", "fps": 30, "latency_ms": 12, "dim": 1152},
-        {"name": "Faster-Whisper ASR", "status": "ACTIVE", "model": _runtime_calibration.active_whisper_model, "latency_ms": 145, "vad": "Silero VAD"},
-        {"name": "Emotion2Vec Acoustic Prosody", "status": "ACTIVE", "sample_rate": 16000, "latency_ms": 22, "dim": 768},
-        {"name": "SFR-Mistral NLP Embedder", "status": "ACTIVE", "latency_ms": 38, "dim": 4096},
-        {"name": "MSCMLP Bottleneck Fusion", "status": "ACTIVE", "bottleneck": 256, "heads": _runtime_calibration.ensemble_heads},
-        {"name": "5-State Continuous HMM", "status": "ACTIVE", "states": ["steady", "hesitant", "rushed", "disengaged", "absent"]},
-        {"name": "MediaPipe 468 FaceMesh & 3D Pose", "status": "ACTIVE", "fps": 30, "gaze_max_deg": _runtime_calibration.gaze_deviation_limit_deg},
-        {"name": "Motor Async MongoDB Persistence", "status": mongo_status, "ping_ms": db_ping_ms, "db": "mhei"},
-    ]
-
     return {
-        "status": "healthy",
+        "status": "healthy" if mongo_status == "ONLINE" else "degraded",
         "timestamp": time.time(),
         "query_latency_ms": total_query_ms,
         "database": {
@@ -104,10 +93,10 @@ async def get_system_stats():
                 "users": user_count,
                 "sessions": session_count,
                 "evidence_logs": evidence_count,
-                "audit_telemetry": telemetry_count,
+                "capture_runs": telemetry_count,
             }
         },
-        "engines": engines,
+        "engines": [],
         "calibration": _runtime_calibration.model_dump()
     }
 
