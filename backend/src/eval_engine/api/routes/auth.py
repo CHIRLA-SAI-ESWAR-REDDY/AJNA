@@ -8,7 +8,7 @@ from ...models.user import (
     TokenResponse, RefreshTokenRequest, WSTicketRequest, WSTicketResponse
 )
 from ...core.auth.security import (
-    user_store, verify_password, create_access_token,
+    verify_password, create_access_token,
     create_refresh_token, decode_token, create_ws_ticket
 )
 from ...repositories.user_repo import user_repo
@@ -65,10 +65,8 @@ async def get_current_user(credentials: Optional[HTTPAuthorizationCredentials] =
     user = None
     try:
         user = await user_repo.get_by_id(user_id)
-    except Exception as e:
-        logger.warning(f"user_repo get_by_id failed, fallback to store: {e}")
-    if not user:
-        user = user_store.get_by_id(user_id)
+    except Exception as exc:
+        raise HTTPException(503, "Account storage unavailable") from exc
 
     if not user or not user.is_active:
         raise HTTPException(
@@ -115,10 +113,8 @@ async def login(credentials: LoginRequest):
     user = None
     try:
         user = await user_repo.get_by_email(credentials.email)
-    except Exception as e:
-        logger.warning(f"user_repo login query failed, using in-memory store: {e}")
-    if not user:
-        user = user_store.get_by_email(credentials.email)
+    except Exception as exc:
+        raise HTTPException(503, "Account storage unavailable") from exc
 
     if not user or not verify_password(credentials.password, user.hashed_password):
         raise HTTPException(
@@ -215,10 +211,8 @@ async def refresh_token_endpoint(payload: RefreshTokenRequest):
     user = None
     try:
         user = await user_repo.get_by_id(user_id)
-    except Exception as e:
-        logger.warning(f"user_repo refresh lookup failed: {e}")
-    if not user:
-        user = user_store.get_by_id(user_id)
+    except Exception as exc:
+        raise HTTPException(503, "Account storage unavailable") from exc
 
     if not user or not user.is_active:
         raise HTTPException(

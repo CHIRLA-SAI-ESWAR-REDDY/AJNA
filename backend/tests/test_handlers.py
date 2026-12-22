@@ -59,8 +59,9 @@ class HandlerTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(cache)
         repo.get_session.side_effect = OSError()
         await self.check_error(503, api.get_session_or_404("a"))
+        # A stale process-local record must never mask a database failure.
         cache["a"] = session
-        self.assertIs(await api.get_session_or_404("a"), session)
+        await self.check_error(503, api.get_session_or_404("a"))
 
     async def test_transitions(self):
         repo = AsyncMock()

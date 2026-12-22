@@ -53,3 +53,10 @@ frontend/dist/
 *.tmp
 *.bak
 scratch/
+
+electron_log.txt
+*.pyz
+/backend/package-lock.json
+.env.*
+!.env.example
+*.pyc

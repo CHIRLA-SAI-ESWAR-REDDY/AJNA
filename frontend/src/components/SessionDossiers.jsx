@@ -189,8 +189,10 @@ function Report({report, close}) {
     {report.mode === 'communication' && <p>Words per minute including pauses · {o.words_per_minute ?? 'Insufficient audio or text'}</p>}
     {report.mode === 'interview' && <>
       <p>Reference answer · {report.reference_answer || 'None provided'}</p>
+      <p>Whole-answer similarity · {o.whole_answer_similarity ?? 'Unavailable'}</p>
+      {o.whole_answer_similarity == null && <small>Requires a closed capture, transcript, reference and local model. Long inputs are skipped to avoid truncation.</small>}
       <p>Mean segment similarity · {o.mean_segment_similarity ?? 'Unavailable'}</p>
-      <small>Cosine similarity ranges from −1 to 1. It measures wording and meaning overlap. Verify factual correctness separately.</small>
+      <small>Cosine similarity ranges from −1 to 1. This is not a grade. It measures wording and meaning overlap. Verify factual correctness separately.</small>
     </>}
     {report.mode === 'proctoring' && <p>{o.frames ? o.no_face+' frames without a detected face · '+o.multiple+' frames with multiple detections' : 'No video observations'}. Check framing and lighting before interpreting any flag.</p>}
     <h4>Transcript · elapsed captured audio</h4>

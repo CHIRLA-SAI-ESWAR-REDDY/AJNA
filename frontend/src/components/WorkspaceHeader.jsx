@@ -142,7 +142,7 @@ export default function WorkspaceHeader({
           </div>
 
           <span style={{ color: '#94a3b8', fontSize: 11 }}>
-            {role === "evaluator" ? "Local session review" : "Preview only · sample data"}
+            {currentRole === "candidate" ? "Practice preview | sample data" : "Local session review"}
           </span>
         </div>
       </div>

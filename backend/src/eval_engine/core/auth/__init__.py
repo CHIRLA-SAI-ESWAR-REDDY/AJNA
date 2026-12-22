@@ -6,8 +6,6 @@ from .security import (
     decode_token,
     create_ws_ticket,
     consume_ws_ticket,
-    user_store,
-    UserStore
 )
 
 __all__ = [
@@ -18,6 +16,4 @@ __all__ = [
     "decode_token",
     "create_ws_ticket",
     "consume_ws_ticket",
-    "user_store",
-    "UserStore"
 ]
