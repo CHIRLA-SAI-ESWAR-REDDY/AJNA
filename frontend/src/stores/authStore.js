@@ -1,153 +1,102 @@
-import { create } from 'zustand';
+import {create} from 'zustand'
 
-const API_BASE = 'http://localhost:8000';
+const base='http://localhost:8000'
+const key='ajna.session'
+function read(){
+ try{return JSON.parse(localStorage.getItem(key))||{}}catch{return {}}
+}
+function state(data){
+ return {token:data.access_token,refreshToken:data.refresh_token,user:data.user,
+   isAuthenticated:Boolean(data.access_token&&data.user),loginId:data.loginId}
+}
+function save(data){
+ localStorage.setItem(key,JSON.stringify(data))
+ useAuthStore.setState(state(data))
+}
+function clear(){
+ localStorage.removeItem(key)
+ useAuthStore.setState(state({}))
+}
+async function checked(response){
+ if(response.ok)return response
+ const {detail}=await response.json().catch(()=>({}))
+ throw Error(typeof detail==='string'?detail:'Check the details and try again ('+response.status+').')
+}
+function post(path,body){
+ return fetch(base+'/api/auth/'+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
+}
+async function enter(path,body){
+ useAuthStore.setState({isLoading:true})
+ try{
+   const data=await (await checked(await post(path,body))).json()
+   save({...data,loginId:crypto.randomUUID()})
+   return data.user
+ }finally{useAuthStore.setState({isLoading:false})}
+}
+export async function resetPassword(body){await checked(await post('reset',body))}
+const useAuthStore=create((set,get)=>({
+ ...state(read()),isLoading:false,
+ login:(email,password)=>enter('login',{email,password}),
+ register:(email,password,full_name)=>enter('register',{email,password,full_name,role:'candidate'}),
+ forget:()=>{if(read().loginId===get().loginId)clear()},
+ updateUser:user=>{if(read().loginId===get().loginId)save({...read(),user})},
+ logout:async()=>{
+   const id=get().loginId
+   try{await staffFetch(base+'/api/auth/logout',{method:'POST',signal:AbortSignal.timeout(8000)})}
+   catch{if(read().loginId===id)window.alert('Server sign-out could not be confirmed. Signing out locally.')}
+   finally{if(read().loginId===id)clear()}
+ },
+ getWsTicket:async session_id=>{
+   try{
+     const r=await staffFetch(base+'/api/auth/ws-ticket',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({session_id})})
+     return (await r.json()).ticket
+   }catch{return null}
+ }
+}))
+export default useAuthStore
 
-const getStoredAuth = () => {
-  try {
-    const token = localStorage.getItem('ag_access_token');
-    const refreshToken = localStorage.getItem('ag_refresh_token');
-    const userStr = localStorage.getItem('ag_user');
-    const user = userStr ? JSON.parse(userStr) : null;
-    return { token, refreshToken, user, isAuthenticated: !!(token && user) };
-  } catch {
-    return { token: null, refreshToken: null, user: null, isAuthenticated: false };
-  }
-};
+if(typeof window!=='undefined'){
+ window.addEventListener('storage',e=>{
+   if(e.key!==key&&e.key!==null)return
+   const data=read()
+   if(data.loginId!==useAuthStore.getState().loginId)window.location.reload()
+   else useAuthStore.setState(state(data))
+ })
+}
 
-const initial = getStoredAuth();
-
-const useAuthStore = create((set, get) => ({
-  user: initial.user,
-  token: initial.token,
-  refreshToken: initial.refreshToken,
-  isAuthenticated: initial.isAuthenticated,
-  isLoading: false,
-  error: null,
-
-  login: async (email, password) => {
-    set({ isLoading: true, error: null });
-    try {
-      const res = await fetch(`${API_BASE}/api/auth/login`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, password }),
-      });
-
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        throw new Error(data.detail || 'Authentication failed. Please check credentials.');
-      }
-
-      const data = await res.json();
-      localStorage.setItem('ag_access_token', data.access_token);
-      localStorage.setItem('ag_refresh_token', data.refresh_token);
-      localStorage.setItem('ag_user', JSON.stringify(data.user));
-
-      set({
-        user: data.user,
-        token: data.access_token,
-        refreshToken: data.refresh_token,
-        isAuthenticated: true,
-        isLoading: false,
-        error: null,
-      });
-
-      return data.user;
-    } catch (err) {
-      set({ isLoading: false, error: err.message });
-      throw err;
-    }
-  },
-
-  register: async (email, password, fullName, role = 'candidate') => {
-    set({ isLoading: true, error: null });
-    try {
-      const res = await fetch(`${API_BASE}/api/auth/register`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          email,
-          password,
-          full_name: fullName,
-          role,
-        }),
-      });
-
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        throw new Error(data.detail || 'Registration failed.');
-      }
-
-      const data = await res.json();
-      localStorage.setItem('ag_access_token', data.access_token);
-      localStorage.setItem('ag_refresh_token', data.refresh_token);
-      localStorage.setItem('ag_user', JSON.stringify(data.user));
-
-      set({
-        user: data.user,
-        token: data.access_token,
-        refreshToken: data.refresh_token,
-        isAuthenticated: true,
-        isLoading: false,
-        error: null,
-      });
-
-      return data.user;
-    } catch (err) {
-      set({ isLoading: false, error: err.message });
-      throw err;
-    }
-  },
-
-  logout: () => {
-    localStorage.removeItem('ag_access_token');
-    localStorage.removeItem('ag_refresh_token');
-    localStorage.removeItem('ag_user');
-    set({
-      user: null,
-      token: null,
-      refreshToken: null,
-      isAuthenticated: false,
-      error: null,
-    });
-  },
-
-  getWsTicket: async (sessionId) => {
-    const token = get().token;
-    if (!token) return null;
-    try {
-      const res = await fetch(`${API_BASE}/api/auth/ws-ticket`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({ session_id: sessionId }),
-      });
-      if (!res.ok) return null;
-      const data = await res.json();
-      return data.ticket;
-    } catch {
-      console.warn('Failed to obtain WebSocket ticket:', e);
-      return null;
-    }
-  },
-
-  clearError: () => set({ error: null }),
-}));
-
-export default useAuthStore;
-
-export function staffFetch(url, options = {}) {
-  const { token } = useAuthStore.getState();
-  if (!token || new URL(url).origin !== new URL(API_BASE).origin) {
-    throw new Error('Authenticated API request required');
-  }
-  const headers = new Headers(options.headers);
-  headers.set('Authorization', 'Bearer ' + token);
-  return fetch(url, { ...options, headers }).then((response) => {
-    if (response.status === 401 && useAuthStore.getState().token === token) useAuthStore.getState().logout();
-    if (!response.ok) throw new Error('Request failed: ' + response.status);
-    return response;
-  });
+let pending
+function renew(old){
+ if(pending)return pending
+ async function rotate(){
+   if(read().refresh_token!==old.refresh_token)return
+   const r=await post('refresh',{refresh_token:old.refresh_token})
+   const data=await r.json()
+   if(read().refresh_token!==old.refresh_token)return
+   if(r.status===401)clear()
+   if(!r.ok)throw Error('Unable to renew login.')
+   save({...data,loginId:old.loginId})
+ }
+ const locks=globalThis.navigator?.locks
+ pending=(locks?locks.request(key,rotate):rotate()).finally(()=>{pending=null})
+ return pending
+}
+export async function staffFetch(url,options={}){
+ const old=read()
+ if(!old.access_token||old.loginId!==useAuthStore.getState().loginId||new URL(url).origin!==base)
+   throw Error('Authenticated API request required')
+ const request=data=>{
+   const headers=new Headers(options.headers)
+   headers.set('Authorization','Bearer '+data.access_token)
+   return fetch(url,{...options,headers})
+ }
+ let r=await request(old)
+ if(r.status===401){
+   await renew(old)
+   const current=read()
+   if(!current.access_token||current.loginId!==old.loginId)throw Error('Sign in again')
+   r=await request(current)
+   if(r.status===401&&read().access_token===current.access_token)clear()
+ }
+ if(read().loginId!==old.loginId)throw Error('Login changed')
+ return checked(r)
 }

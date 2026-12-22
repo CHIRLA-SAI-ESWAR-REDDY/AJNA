@@ -1,6 +1,7 @@
 import {useEffect,useState} from 'react'
-import {ArrowRight, Sun,Moon,LogOut,UserRound,LayoutDashboard,ClipboardList,BookOpen, Settings2,FileText,Mic} from 'lucide-react'
-import useAuthStore from './stores/authStore'
+import {Users,Activity,ArrowRight, Sun,Moon,LogOut,UserRound,LayoutDashboard,ClipboardList,BookOpen, Settings2,FileText,Mic} from 'lucide-react'
+import {Account,People} from './components/Accounts'
+import useAuthStore,{staffFetch} from './stores/authStore'
 import AuthPortal from './components/AuthPortal'
 import ShowcaseLanding from './components/ShowcaseLanding'
 import SessionDossiers from './components/SessionDossiers'
@@ -10,7 +11,7 @@ import TitleBar from './components/TitleBar'
 import {navigation} from './services/workspace'
 import './App.css'
 
-const icons={Overview:LayoutDashboard,Sessions:ClipboardList,Reports:FileText,Practice:Mic,Guide:BookOpen,Account:UserRound}
+const icons={Users,Activity,Overview:LayoutDashboard,Sessions:ClipboardList,Reports:FileText,Practice:Mic,Guide:BookOpen,Account:UserRound}
 function Brand(){return <span className="brand"><img alt="" src="./mark.svg"/>Ajna</span>}
 function Guide({role}){
  const steps=role==='candidate'?['Choose a practice question or write your own.','Start the timer. Speak aloud and check your framing with the optional camera preview.','Stop the timer and review your own notes. Nothing is submitted to an evaluator.']:['Open Sessions and choose New session. Select a mode and add a prompt.','Start the session, obtain consent and select a device option. Wait for Streaming before speaking.','Close capture, then finish the session. Open Reports to check that audio, frames and words were saved.','Review the transcript and evidence. Save notes, fill in your rubric and export the report as JSON.']
@@ -37,11 +38,12 @@ function Workspace({user,themeButton}){
  <div className="railFoot"><span className="avatar">{full_name?.[0]}</span><div><strong>{full_name}</strong><small>{role}</small></div></div></aside>
  <div className="desk"><header className="bar"><span className="context">{role} <span>/</span> {page}</span><div className="row">{themeButton}<button disabled={capture} onClick={()=>change('exit')}><LogOut/>Sign out</button></div></header>
  <main id="content" tabIndex="-1">
+ {role==='admin'&&['Users','Activity'].includes(page)&&<People key={page} activity={page==='Activity'}/>}
  {page==='Overview'&&<AdminCockpit open={()=>change('Sessions')}/>}
  {page==='Practice'&&<CandidateCockpit/>}
  {['Sessions','Reports'].includes(page)&&<SessionDossiers key={page} reports={page==='Reports'} onCapture={setCapture}/>}
  {page==='Guide'&&<Guide role={role}/>}
- {page==='Account'&&<><h1>Account</h1><section className="card"><h2>{full_name}</h2><p>{email}</p><span className="pill">{role}</span><p>Contact your local administrator to change access or account details.</p></section><section className="card"><h2><Settings2/> Appearance</h2><p>Your theme is remembered in this browser.</p>{themeButton}</section></>}
+ {page==='Account'&&<><h1>Account</h1><section className="card"><h2>{full_name}</h2><p>{email}</p><span className="pill">{role}</span></section><Account user={user}/><section className="card"><h2><Settings2/> Appearance</h2><p>Your theme is remembered in this browser.</p>{themeButton}</section></>}
  </main></div></div>
 }
 
@@ -53,23 +55,20 @@ export default function App(){
  const [offline,setOffline]=useState(false)
  useEffect(()=>{
    if(!isAuthenticated)document.title='Ajna · Assessment workspace'
-   const onStorage=e=>{if(e.key==='ag_access_token'||e.key===null)location.reload()}
-   window.addEventListener('storage',onStorage)
-   return ()=>window.removeEventListener('storage',onStorage)
+
  },[isAuthenticated])
  useEffect(()=>{document.documentElement.dataset.theme=theme;localStorage.setItem('ajna.theme',theme)},[theme])
  useEffect(()=>{
    if(!verifying)return
    const controller=new AbortController()
-   const token=useAuthStore.getState().token
    const timeout=setTimeout(()=>{controller.abort();setOffline(true);setVerifying(false)},10000)
-   fetch('http://localhost:8000/api/auth/me',{headers:{Authorization:'Bearer '+token},signal:controller.signal})
+   staffFetch('http://localhost:8000/api/auth/me',{signal:controller.signal})
     .then(async r=>{
       if(controller.signal.aborted)return
       if([401,403].includes(r.status)){logout();setView('login')}
       else if(!r.ok)throw Error()
       else {const current=await r.json();if(!controller.signal.aborted)useAuthStore.setState({user:current})}
-    }).catch(()=>{if(!controller.signal.aborted)setOffline(true)})
+    }).catch(()=>{if(!controller.signal.aborted){if(useAuthStore.getState().isAuthenticated)setOffline(true);else setView('login')}})
     .finally(()=>{clearTimeout(timeout);if(!controller.signal.aborted)setVerifying(false)})
    return ()=>{clearTimeout(timeout);controller.abort()}
  },[verifying,logout])

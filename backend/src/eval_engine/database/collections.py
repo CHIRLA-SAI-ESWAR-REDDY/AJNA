@@ -29,6 +29,8 @@ async def create_indexes():
 
     await db.capture_runs.create_index([("session_id", 1), ("started", 1)])
 
+    await db.auth_events.create_index([("at", -1)])
+
     # Users Indexes
     await db[USERS_COLLECTION].create_indexes([
         IndexModel([("email", ASCENDING)], unique=True, name="idx_users_email_unique"),
