@@ -1,0 +1,32 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "eval-engine"
+version = "0.1.0"
+description = "Multimodal Human Evaluation Engine backend"
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi>=0.115.0",
+    "uvicorn[standard]>=0.30.0",
+    "pydantic>=2.9.0",
+    "pydantic-settings>=2.5.0",
+    "python-multipart>=0.0.9",
+    "websockets>=12.0",
+    "numpy>=1.26.0",
+    "opencv-python-headless>=4.10.0",
+    "PyJWT>=2.8,<3", "bcrypt>=4", "motor>=3.6,<4", "pymongo>=4.9,<5",
+    "scipy", "scikit-learn", "email-validator"
+]
+
+[project.optional-dependencies]
+models = ["librosa", "mediapipe", "faster-whisper", "sentence-transformers", "torch"]
+dev = [
+    "pytest>=8.0",
+    "pytest-asyncio>=0.24.0",
+    "httpx>=0.27.0"
+]
+
+[tool.pytest.ini_options]
+asyncio_default_fixture_loop_scope = "function"
