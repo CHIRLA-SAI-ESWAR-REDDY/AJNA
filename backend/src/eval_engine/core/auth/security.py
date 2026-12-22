@@ -10,7 +10,9 @@ from ...models.user import User, UserRole
 def hash_password(password: str) -> str:
     """Hashes a plaintext password using bcrypt with 12 salt rounds."""
     # Bcrypt maximum password length is 72 bytes
-    pwd_bytes = password.encode('utf-8')[:72]
+    pwd_bytes = password.encode('utf-8')
+    if len(pwd_bytes) > 72:
+        raise ValueError("Password exceeds 72 bytes")
     salt = bcrypt.gensalt(rounds=12)
     hashed = bcrypt.hashpw(pwd_bytes, salt)
     return hashed.decode('utf-8')
@@ -57,13 +59,14 @@ class EphemeralTicketStore:
     def __init__(self):
         self._tickets: Dict[str, Dict[str, Any]] = {}
 
-    def create_ticket(self, user_id: str, session_id: str, role: str) -> str:
+    def create_ticket(self, user_id: str, session_id: str, role: str, auth_session: str | None = None) -> str:
         ticket = f"wstk_{secrets.token_urlsafe(32)}"
         now = time.time()
         self._tickets[ticket] = {
             "user_id": user_id,
             "session_id": session_id,
             "role": role,
+            "auth_session": auth_session,
             "created_at": now,
             "expires_at": now + settings.ws_ticket_expire_seconds
         }
@@ -90,8 +93,8 @@ class EphemeralTicketStore:
 
 ticket_store = EphemeralTicketStore()
 
-def create_ws_ticket(user_id: str, session_id: str, role: str) -> str:
-    return ticket_store.create_ticket(user_id, session_id, role)
+def create_ws_ticket(user_id: str, session_id: str, role: str, auth_session: str | None = None) -> str:
+    return ticket_store.create_ticket(user_id, session_id, role, auth_session)
 
 def consume_ws_ticket(ticket: str, session_id: str) -> Optional[Dict[str, Any]]:
     return ticket_store.consume_ticket(ticket, session_id)

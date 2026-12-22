@@ -13,6 +13,7 @@ class User(BaseModel):
     email: str
     full_name: str
     role: UserRole = UserRole.CANDIDATE
+    auth_session: str | None = None
     hashed_password: str
     is_active: bool = True
     created_at: float = Field(default_factory=time.time)

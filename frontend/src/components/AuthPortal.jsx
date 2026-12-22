@@ -1,6 +1,6 @@
 import {useState} from 'react'
 import {ArrowLeft,Eye,EyeOff,ShieldCheck} from 'lucide-react'
-import useAuthStore from '../stores/authStore'
+import useAuthStore,{resetPassword} from '../stores/authStore'
 
 export default function AuthPortal({view,go}){
  const {login,register,isLoading}=useAuthStore()
@@ -13,6 +13,7 @@ export default function AuthPortal({view,go}){
    const email=data.get('email').trim(), password=data.get('pw')
    setError('')
    try{
+     if(help){await resetPassword({email,code:data.get('code'),new_password:password});go('login');return}
      if(signup){
        const name=data.get('name').trim()
        if(!name)throw Error('Enter your name.')
@@ -25,16 +26,17 @@ export default function AuthPortal({view,go}){
  return <main className="auth"><button className="plain" onClick={()=>go('home')}><ArrowLeft/> Home</button>
  <section className="card"><span className="eyebrow"><ShieldCheck/> Local account</span>
  <h1>{signup?'Create a candidate account':help?'Account help':'Welcome back'}</h1>
- <p>{signup?'Register for private practice. Staff accounts are created by your administrator.':help?'Self-service password reset is not available yet. Contact your local administrator for help with access. Never share your password.':'Use your account email. Ajna opens your candidate, evaluator or administrator workspace automatically.'}</p>
- {help?<button className="primary" onClick={()=>go('login')}>Return to sign in</button>:
+ <p>{signup?'Register for private practice. Staff accounts are created by your administrator.':help?'Ask your administrator for a one-time code. It expires in 15 minutes. After resetting, sign in again.':'Use your account email. Ajna opens your candidate, evaluator or administrator workspace automatically.'}</p>
+
  <form onSubmit={submit}>
  {signup&&<label>Full name<input required name="name" autoComplete="name" maxLength="100"/></label>}
  <label>Email address<input required type="email" name="email" placeholder="you@example.com" autoComplete="username"/></label>
- <label htmlFor="pw">Password</label><div className="password"><input required id="pw" name="pw" type={show?'text':'password'} minLength={signup?6:1} placeholder={signup?'At least 6 characters':''} autoComplete={signup?'new-password':'current-password'}/><button type="button" className="plain" aria-label={show?'Hide password':'Show password'} onClick={()=>setShow(!show)}>{show?<EyeOff/>:<Eye/>}</button></div>
- {!signup&&<button type="button" className="link" onClick={()=>go('help')}>Forgot password?</button>}
+ {help&&<label>Recovery code<input required name="code" autoComplete="one-time-code"/></label>}
+ <label htmlFor="pw">{help?"New password":"Password"}</label><div className="password"><input required id="pw" name="pw" type={show?'text':'password'} minLength={signup||help?12:1} placeholder={signup||help?'At least 12 characters':''} autoComplete={signup||help?'new-password':'current-password'}/><button type="button" className="plain" aria-label={show?'Hide password':'Show password'} onClick={()=>setShow(!show)}>{show?<EyeOff/>:<Eye/>}</button></div>
+ {!signup&&!help&&<button type="button" className="link" onClick={()=>go('help')}>Forgot password?</button>}
  {error&&<p role="alert">{error}</p>}
- <button className="primary full" disabled={isLoading}>{isLoading?'Please wait…':signup?'Create account':'Sign in'}</button>
- <button type="button" className="link full" onClick={()=>go(signup?'login':'register')}>{signup?'Already registered? Sign in':'New candidate? Create an account'}</button>
- </form>}
+ <button className="primary full" disabled={isLoading}>{isLoading?'Please wait…':help?'Reset password':signup?'Create account':'Sign in'}</button>
+ <button type="button" className="link full" onClick={()=>go(signup||help?'login':'register')}>{signup||help?'Already registered? Sign in':'New candidate? Create an account'}</button>
+ </form>
  </section></main>
 }

@@ -51,6 +51,7 @@ def main():
     mode.add_argument("--check-models", action="store_true", help="Check optional offline models separately")
     mode.add_argument("--setup", action="store_true", help="Install core dependencies and exit")
     mode.add_argument("--install-models", action="store_true", help="Install optional capture packages and exit")
+    mode.add_argument("--create-admin", action="store_true", help="Provision a local administrator")
     args = parser.parse_args()
     if args.check or args.check_models:
         if not py.is_file():
@@ -84,6 +85,9 @@ def main():
     start(mongo,"--dbpath",db,"--bind_ip","127.0.0.1","--port","27027","--logpath",home/"mongo.log","--logappend")
     run(py,"-c","import pymongo,os; c=pymongo.MongoClient(os.environ['MONGODB_URI'],serverSelectionTimeoutMS=45000); c.admin.command('ping')")
     check()
+    if args.create_admin:
+        run(py,"-B","-m","eval_engine.provision_staff","admin")
+        return
     staff = sp.check_output([str(py), "-B", "-c",
         "import os,pymongo; db=pymongo.MongoClient(os.environ['MONGODB_URI'],serverSelectionTimeoutMS=5000)[os.environ['MONGODB_DB_NAME']]; print(db.users.count_documents({'role':'evaluator','is_active':True},limit=1))"],
         text=True).strip()

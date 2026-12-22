@@ -14,6 +14,9 @@ from ...core.auth.security import (
 from ...repositories.user_repo import user_repo
 from ...config import settings
 import logging
+import secrets
+from ...database.collections import get_users_collection
+from .account_ops import audit, new_user, live_session
 
 logger = logging.getLogger(__name__)
 
@@ -68,7 +71,7 @@ async def get_current_user(credentials: Optional[HTTPAuthorizationCredentials] =
     except Exception as exc:
         raise HTTPException(503, "Account storage unavailable") from exc
 
-    if not user or not user.is_active:
+    if not live_session(user, payload.get("sid")):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="User account inactive or not found"
@@ -108,134 +111,81 @@ async def authorize_session_request(
         await check_session_access(request.path_params["session_id"], current_user)
 
 
+def issue(user, sid, nonce):
+    claims = {"sub": user.id, "sid": sid, "role": user.role.value}
+    return TokenResponse(
+        access_token=create_access_token(claims),
+        refresh_token=create_refresh_token({**claims, "jti": nonce}),
+        expires_in=settings.jwt_access_token_expire_minutes * 60,
+        user=to_user_response(user)
+    )
+
+
+async def sign_in(user):
+    sid, nonce = secrets.token_urlsafe(24), secrets.token_urlsafe(24)
+    try:
+        result = await get_users_collection().update_one(
+            {"id": user.id, "is_active": True, "hashed_password": user.hashed_password,
+             "role": user.role.value, "auth_session": user.auth_session},
+            {"$set": {"auth_session": sid, "refresh_id": nonce}})
+    except Exception as exc:
+        raise HTTPException(503, "Account storage unavailable") from exc
+    if not result.matched_count:
+        raise HTTPException(409, "Account changed. Sign in again.")
+    await audit("login", user.id)
+    return issue(user, sid, nonce)
+
+
 @router.post("/login", response_model=TokenResponse)
 async def login(credentials: LoginRequest):
-    user = None
     try:
         user = await user_repo.get_by_email(credentials.email)
     except Exception as exc:
         raise HTTPException(503, "Account storage unavailable") from exc
+    if not user or not verify_password(credentials.password, user.hashed_password) or not user.is_active:
+        await audit("login_denied", user.id if user else None)
+        raise HTTPException(401, "Invalid credentials or inactive account")
+    return await sign_in(user)
 
-    if not user or not verify_password(credentials.password, user.hashed_password):
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid email or password"
-        )
-    if not user.is_active:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Account is suspended or deactivated"
-        )
 
-    claims = {
-        "sub": user.id,
-        "email": user.email,
-        "role": user.role.value,
-        "name": user.full_name
-    }
-    access_token = create_access_token(claims)
-    refresh_token = create_refresh_token(claims)
-
-    return TokenResponse(
-        access_token=access_token,
-        refresh_token=refresh_token,
-        token_type="bearer",
-        expires_in=settings.jwt_access_token_expire_minutes * 60,
-        user=to_user_response(user)
-    )
-
-@router.post("/register", response_model=TokenResponse, status_code=status.HTTP_201_CREATED)
+@router.post("/register", response_model=TokenResponse, status_code=201)
 async def register(payload: RegisterRequest):
     if payload.role != UserRole.CANDIDATE:
-        raise HTTPException(status_code=403, detail="Staff accounts require provisioning")
-    if len(payload.password.encode("utf-8")) > 72:
-        raise HTTPException(status_code=400, detail="Password exceeds 72 bytes")
-    if len(payload.password) < 6:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Password must be at least 6 characters long"
-        )
-    try:
-        user = await user_repo.create_user(
-            email=payload.email,
-            password=payload.password,
-            full_name=payload.full_name,
-            role=payload.role
-        )
-    except ValueError as e:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail=str(e)
-        )
-    except Exception as exc:
-        raise HTTPException(503, "Account storage unavailable") from exc
+        raise HTTPException(403, "Staff accounts require provisioning")
+    user = await new_user(payload)
+    await audit("registered", user.id)
+    return await sign_in(user)
 
-    claims = {
-        "sub": user.id,
-        "email": user.email,
-        "role": user.role.value,
-        "name": user.full_name
-    }
-    access_token = create_access_token(claims)
-    refresh_token = create_refresh_token(claims)
-
-    return TokenResponse(
-        access_token=access_token,
-        refresh_token=refresh_token,
-        token_type="bearer",
-        expires_in=settings.jwt_access_token_expire_minutes * 60,
-        user=to_user_response(user)
-    )
 
 @router.post("/refresh", response_model=TokenResponse)
 async def refresh_token_endpoint(payload: RefreshTokenRequest):
     try:
-        decoded = decode_token(payload.refresh_token)
-        if decoded.get("type") != "refresh":
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Invalid token type: refresh token expected"
-            )
-        user_id = decoded.get("sub")
-    except jwt.ExpiredSignatureError:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Refresh token expired. Please log in again."
-        )
-    except Exception:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid refresh token"
-        )
-
-    user = None
+        claims = decode_token(payload.refresh_token)
+        if claims.get("type") != "refresh" or not all(claims.get(k) for k in ("sid","sub","jti","exp")):
+            raise ValueError()
+    except (jwt.InvalidTokenError, ValueError) as exc:
+        raise HTTPException(401, "Sign in again") from exc
+    nonce = secrets.token_urlsafe(24)
     try:
-        user = await user_repo.get_by_id(user_id)
+        doc = await get_users_collection().find_one_and_update(
+            {"id": claims["sub"], "is_active": True, "auth_session": claims["sid"],
+             "refresh_id": claims["jti"]}, {"$set": {"refresh_id": nonce}})
     except Exception as exc:
         raise HTTPException(503, "Account storage unavailable") from exc
+    if not doc:
+        raise HTTPException(401, "Sign in again")
+    await audit("refresh", claims["sub"])
+    return issue(User(**doc), claims["sid"], nonce)
 
-    if not user or not user.is_active:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="User not found or inactive"
-        )
 
-    claims = {
-        "sub": user.id,
-        "email": user.email,
-        "role": user.role.value,
-        "name": user.full_name
-    }
-    new_access = create_access_token(claims)
-    new_refresh = create_refresh_token(claims)
+@router.post("/logout")
+async def logout(user: User = Depends(get_current_user)):
+    await get_users_collection().update_one(
+        {"id":user.id, "auth_session":user.auth_session},
+        {"$unset":{"auth_session":"","refresh_id":""}})
+    await audit("logout",user.id)
+    return {"status":"signed_out"}
 
-    return TokenResponse(
-        access_token=new_access,
-        refresh_token=new_refresh,
-        token_type="bearer",
-        expires_in=settings.jwt_access_token_expire_minutes * 60,
-        user=to_user_response(user)
-    )
 
 @router.get("/me", response_model=UserResponse)
 async def get_me(current_user: User = Depends(get_current_user)):
@@ -256,7 +206,7 @@ async def get_websocket_ticket(
     ticket = create_ws_ticket(
         user_id=current_user.id,
         session_id=payload.session_id,
-        role=current_user.role.value
+        role=current_user.role.value, auth_session=current_user.auth_session
     )
     return WSTicketResponse(
         ticket=ticket,

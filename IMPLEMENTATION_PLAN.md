@@ -6,7 +6,7 @@ Baseline 0231c36 · 22 December 2026. Each row requires implementation, integrat
 |---|---|---|
 | 0 Foundation | Local checkpoint, startup checks and inventory. Installation and deployment to the primary checkout still open | Fresh install, live service health and confirmed Git state |
 | 1 UI | Role-specific React UI and device dialog built. See docs/PHASE1.md. Authenticated live verification remains open | Consistent accessible landing, role navigation, forms, errors and device controls at laptop and mobile widths |
-| 2 Identity | JWT, candidate signup, staff provisioning and evaluator ownership. Recovery, activation, refresh revocation and profile management pending | Full role and resource isolation tests including expired tokens |
+| 2 Identity | Profile, admin controls, assisted recovery, login revocation and refresh rotation implemented. See docs/PHASE2.md. Live database and multi-browser checks pending | Full role and resource isolation tests including expired tokens |
 | 3 Assignments | Sessions exist. No shared assessment, invitation, schedule, submission or publication state | Two accounts complete the same assigned assessment and receive published feedback |
 | 4 Streaming | Evaluator-local WebSocket media, timing and retries. Candidate access denied | Assigned participant device checks, timed questions, reconnect, consent and durable finalization |
 | 5 Vision | OpenCV face counts only in active route | Validate landmarks, pose, eye and gaze signals, tracking, lighting, obstruction, departure and consented identity checks with uncertainty |

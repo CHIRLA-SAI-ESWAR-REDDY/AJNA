@@ -7,6 +7,8 @@ Static imports from the API and React entry points include conditional imports. 
 | backend/src/eval_engine/__init__.py | Found | — |
 | backend/src/eval_engine/api/__init__.py | Found | — |
 | backend/src/eval_engine/api/routes/__init__.py | Found | — |
+| backend/src/eval_engine/api/routes/account_ops.py | Found | — |
+| backend/src/eval_engine/api/routes/accounts.py | Found | — |
 | backend/src/eval_engine/api/routes/admin.py | Found | — |
 | backend/src/eval_engine/api/routes/auth.py | Found | — |
 | backend/src/eval_engine/api/routes/reports.py | Found | — |
@@ -85,6 +87,7 @@ Static imports from the API and React entry points include conditional imports. 
 | backend/src/eval_engine/utils/temporal.py | Untraced | — |
 | frontend/src/App.css | Found | — |
 | frontend/src/App.jsx | Found | — |
+| frontend/src/components/Accounts.jsx | Found | — |
 | frontend/src/components/AdminCockpit.jsx | Found | — |
 | frontend/src/components/AjnaAmbientBackground.jsx | Untraced | — |
 | frontend/src/components/AnswerIntelligencePanel.jsx | Untraced | — |

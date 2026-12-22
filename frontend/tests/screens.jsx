@@ -34,5 +34,11 @@ test('landing and account pages separate staff sign-in and candidate registratio
  assert.match(renderToStaticMarkup(<Landing/>),/Register as a candidate/)
  assert.match(renderToStaticMarkup(<Auth view="login"/>),/Forgot password/)
  assert.match(renderToStaticMarkup(<Auth view="register"/>),/Full name/)
- assert.match(renderToStaticMarkup(<Auth view="help"/>),/Self-service password reset is not available/)
+ assert.match(renderToStaticMarkup(<Auth view="help"/>),/Recovery code/)
+})
+import {Account,People} from '../src/components/Accounts'
+test('account and administration screens',()=>{
+ assert.match(renderToStaticMarkup(<Account user={{full_name:'Sam'}}/>),/Current password/)
+ assert.match(renderToStaticMarkup(<People/>),/Create account/)
+ assert.match(renderToStaticMarkup(<People activity/>),/Account activity/)
 })

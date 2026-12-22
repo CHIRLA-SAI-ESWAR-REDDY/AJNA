@@ -10,7 +10,7 @@ import numpy as np
 from fastapi import APIRouter, HTTPException, WebSocket, WebSocketDisconnect
 
 from .auth import check_session_access
-from ...core.auth.security import consume_ws_ticket, decode_token
+from ...core.auth.security import consume_ws_ticket
 from ...core.speech.speech_engine import SpeechEngine
 from ...core.nlp.semantic_analyzer import SemanticAnalyzer
 from ...database.connection import get_database
@@ -207,26 +207,18 @@ async def websocket_endpoint(
     if isinstance(headers, Mapping) and headers.get('origin') not in (None, 'http://localhost:5173', 'http://127.0.0.1:5173'):
         await websocket.close(code=1008)
         return
-    user_id = None
-    if ticket:
-        data = consume_ws_ticket(ticket, session_id)
-        if data:
-            user_id = data.get("user_id")
-    elif token:
-        try:
-            payload = decode_token(token)
-            if payload.get("type") == "access":
-                user_id = payload.get("sub")
-        except Exception:
-            logger.warning("Invalid stream access token")
-
+    data = consume_ws_ticket(ticket, session_id) if ticket else None
+    if not data or not data.get("auth_session"):
+        await websocket.close(code=1008)
+        return
+    user_id = data["user_id"]
     user = None
     if user_id:
         try:
             user = await user_repo.get_by_id(user_id)
         except Exception:
             logger.warning("Stream account lookup unavailable")
-    if not user or not user.is_active or user.role.value not in ("admin", "evaluator"):
+    if not user or not user.is_active or user.auth_session != data["auth_session"] or user.role.value not in ("admin", "evaluator"):
         await websocket.close(code=1008)
         return
     user_info = {"id": user.id, "email": user.email,
@@ -252,9 +244,16 @@ async def websocket_endpoint(
         await websocket.close(code=1011, reason="Capture initialization failed")
         return
     try:
+        checked = time.monotonic()
         while True:
-            data = await websocket.receive_bytes()
-            await session.route_packet(data)
+            packet = await websocket.receive_bytes()
+            if time.monotonic() - checked >= 2:
+                current = await user_repo.get_by_id(user.id)
+                if not current or not current.is_active or current.auth_session != user.auth_session or current.role != user.role:
+                    await websocket.close(code=1008)
+                    break
+                checked = time.monotonic()
+            await session.route_packet(packet)
     except WebSocketDisconnect:
         pass
     except Exception:
