@@ -1,207 +1,115 @@
-import { validateEvidence } from '../services/evidence.js';
-import React, { useEffect, useState, useRef } from 'react';
-import { liveCapture } from '../services/liveCapture';
-import useAuthStore, { staffFetch } from '../stores/authStore';
-import EvaluatorNotesDrawer from './EvaluatorNotesDrawer';
-import EvaluatorRubricModal from './EvaluatorRubricModal';
+import {useState,useEffect,useRef} from 'react'
+import {Plus,RefreshCw,Search,X,Video,ClipboardList,FileText,Square,Play,ArrowRight} from 'lucide-react'
+import {staffFetch} from '../stores/authStore'
+import {visibleSessions} from '../services/workspace'
+import {modes} from './modes'
+import {Review,CapturePanel} from './SessionReview'
 
-const base = 'http://localhost:8000/api/sessions';
+const base='http://localhost:8000/api/sessions'
+const post=body=>({method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
+const labels={created:'Ready',active:'Active',completed:'Completed',paused:'Paused',error:'Error'}
+const date=s=>new Date(s.created_at*1000).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'})
 
-async function readEvidence(id) {
-  const response = await staffFetch(base + '/' + id + '/evidence');
-  const { evidence } = await response.json();
-  return validateEvidence(decodeURIComponent(id), evidence);
+function Modal({title,close,locked,children}){
+ const ref=useRef(null)
+ useEffect(()=>{
+   const dialog=ref.current
+   dialog.showModal()
+   return ()=>dialog.close()
+ },[])
+ return <dialog ref={ref} aria-labelledby="modal-title" onCancel={e=>{e.preventDefault();if(!locked)close()}}>
+ <div className="between modalHead"><h2 id="modal-title">{title}</h2><button disabled={locked} aria-label="Close dialog" onClick={close}><X/></button></div>
+ <div className="modalBody">{children}</div></dialog>
 }
 
-async function readReport(id) {
-  const response = await staffFetch(base + '/' + id + '/report');
-  const report = await response.json();
-  if (report.session_id !== decodeURIComponent(id)) throw Error('Session mismatch');
-  validateEvidence(report.session_id, report.evidence);
-  return report;
+function Creator({create,busy}){
+ const [mode,setMode]=useState('interview')
+ return <form onSubmit={e=>{
+   e.preventDefault()
+   const form=new FormData(e.currentTarget)
+   create({mode,prompt:form.get('prompt').trim(),reference_answer:form.get('reference')?.trim()||''})
+ }}>
+ <fieldset><legend>Choose a session type</legend>
+ {modes.map(({icon:Icon,id,name,desc})=><label key={id} className={'choice '+(mode===id?'selected':'')}>
+ <input type="radio" name="mode" value={id} checked={mode===id} onChange={()=>setMode(id)}/><Icon/><span>{name}<small>{desc}</small></span></label>)}</fieldset>
+ <label>{mode==='interview'?'Interview question':mode==='communication'?'Speaking task':'Exam instructions'} <small>(optional)</small>
+ <textarea name="prompt" rows="2" maxLength={2000} placeholder="What should the participant do?"/></label>
+ {mode==='interview'&&<label>Reference answer <small>(optional)</small><textarea rows="2" name="reference" maxLength={4000} placeholder="Key ideas for the local similarity comparison"/></label>}
+ <p>Creating a session does not turn on your devices.</p><button disabled={busy} className="primary">Create session <ArrowRight/></button>
+ </form>
 }
 
-export function downloadReview(name, data) {
-  const link = document.createElement('a');
-  link.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
-  link.download = name;
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
-}
-
-export default function SessionDossiers() {
-  const [capture, setCapture] = useState(null);
-  const [sessions, setSessions] = useState([]);
-  const [prompt, setPrompt] = useState('');
-  const [reference, setReference] = useState('');
-  const [mode, setMode] = useState('interview');
-  const [panel, setPanel] = useState(null);
-  const [busy, setBusy] = useState(true);
-  const [error, setError] = useState('');
-
-  async function run(operation) {
-    setBusy(true);
-    setError('');
-    try {
-      await operation();
-    } catch {
-      setError('Request failed. Check sign-in and database availability, then refresh before retrying.');
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function refresh() {
-    const response = await staffFetch(base);
-    const records = await response.json();
-    setSessions(records);
-    setCapture(current => records.some(row => row.id === current && row.status === 'active') ? current : null);
-    setPanel(null);
-  }
-
-  useEffect(() => { run(refresh); }, []);
-
-  async function change(path, body) {
-    await staffFetch(base + path, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body)
-    });
-    await refresh();
-  }
-
-  return (
-    <section className="ajna-glass scroll-y" style={{ margin: 16, padding: 20, overflowY: 'auto', color: '#e2e8f0' }}>
-      <h2>Session dossiers</h2>
-      <p>Create a record, start the session, then choose your devices. Close capture before stopping the session.</p>
-      <div style={{ display: 'flex', gap: 12, marginBlock: 16 }}>
-        <select aria-label="Session mode" style={{ background: '#172033' }} value={mode} onChange={e => setMode(e.target.value)}>
-          {['interview', 'communication', 'proctoring'].map(value => <option key={value}>{value}</option>)}
-        </select>
-        <button className="btn-primary" disabled={busy} onClick={() => run(() => change('', { mode, prompt: prompt.trim(), reference_answer: mode === 'interview' ? reference.trim() : '' }))}>Create session</button>
-        <button className="btn-glass" disabled={busy} onClick={() => run(refresh)}>Refresh</button>
-      </div>
-      <div style={{display:'grid', gap:10, maxWidth:780, marginBottom:20}}>
-        <label>Session prompt (optional)
-          <input style={inputStyle} maxLength={2000} value={prompt} onChange={e => setPrompt(e.target.value)} placeholder="Question or speaking task" />
-        </label>
-        {mode === 'interview' && <label>Reference answer (optional)
-          <textarea style={inputStyle} rows={2} maxLength={4000} value={reference} onChange={e => setReference(e.target.value)} placeholder="Compare transcript segments with this answer using the local language model" />
-        </label>}
-      </div>
-      {busy && <p role="status">Updating sessions...</p>}
-      {error && <p role="alert">{error}</p>}
-      {!busy && !error && !sessions.length && <p>No sessions yet.</p>}
-      {capture && <CapturePanel key={capture} id={capture} close={() => setCapture(null)} />}
-      {sessions.map(session => {
-        const id = encodeURIComponent(session.id);
-        const action = session.status === 'created' ? 'start' : session.status === 'active' ? 'stop' : null;
-        return (
-          <article key={id} style={{ borderTop: '1px solid #334155', paddingBlock: 16 }}>
-            <strong>{session.config.mode} · {session.status}</strong>
-            {session.config.prompt && <p>{session.config.prompt}</p>}
-            <p>{session.id} · {new Date(session.created_at * 1000).toLocaleString()}</p>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginTop: 8 }}>
-              {action && <button className="btn-primary" disabled={busy || capture === session.id} onClick={() => run(() => change('/' + id + '/' + action))}>{action}</button>}
-              {session.status === 'active' && !capture &&
-                <button className="btn-glass" onClick={() => setCapture(session.id)}>Set up live capture</button>}
-              <button className="btn-glass" onClick={() => setPanel({ id, type: 'notes' })}>Notes</button>
-              <button className="btn-glass" onClick={() => setPanel({ id, type: 'rubric' })}>Rubric</button>
-              <button className="btn-glass" disabled={busy} onClick={() => run(async () => {
-                setPanel(null);
-                const rows = await readEvidence(id);
-                setPanel({ id, type: 'evidence', rows });
-              })}>View evidence</button>
-              <button className="btn-glass" disabled={busy} onClick={() => run(async () => {
-                setPanel({ id, type: 'report', report: await readReport(id) });
-              })}>View report</button>
-              <button className="btn-glass" disabled={busy} onClick={() => run(async () => {
-                downloadReview('review-' + id + '.json', await readReport(id));
-              })}>Export report</button>
-            </div>
-            {panel?.type === 'report' && panel.id === id && <Report report={panel.report} close={() => setPanel(null)} />}
-            {panel?.type === 'evidence' && panel.id === id && (
-              <section aria-label="Saved evidence" style={{ marginTop: 16 }}>
-                <button className="btn-glass" onClick={() => setPanel(null)}>Close evidence</button>
-                <p>{panel.rows.length} saved observations. Review each flag before drawing conclusions.</p>
-                {panel.rows.map(row => (
-                  <details key={row.evidence_id} style={{ paddingBlock: 8 }}>
-                    <summary>{row.modality} | {row.indicator} | {row.severity}</summary>
-                    <p>{row.evidence_id} | {row.timestamp_start} to {row.timestamp_end} seconds</p>
-                    <pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{JSON.stringify(row.supporting_signals, null, 2)}</pre>
-                  </details>
-                ))}
-              </section>
-            )}
-          </article>
-        );
-      })}
-      {panel?.type === 'notes' && <EvaluatorNotesDrawer isOpen sessionId={panel.id} onClose={() => setPanel(null)} />}
-      {panel?.type === 'rubric' && <EvaluatorRubricModal sessionId={panel.id} onClose={() => setPanel(null)} />}
-    </section>
-  );
-}
-
-function CapturePanel({ id, close }) {
-  const video = useRef(null);
-  const release = useRef(null);
-  const [status, setStatus] = useState('');
-  const [metrics, setMetrics] = useState({});
-  const [text, setText] = useState('');
-  useEffect(() => () => release.current?.(), []);
-  function begin(useCamera) {
-    if (release.current) return;
-    setStatus('Requesting devices');
-    release.current = liveCapture(id, video.current, useAuthStore.getState().getWsTicket, msg => {
-      if (msg.type === 'telemetry_update') {
-        setMetrics(old => ({ ...old, [msg.modality]: msg.payload }));
-      }
-      if (msg.type === 'evidence_created') setStatus(msg.payload.indicator + ' • review flag saved');
-      if (msg.type === 'transcription') setText(old => [old, msg.payload?.text].filter(Boolean).join(' '));
-    }, setStatus, useCamera);
-  }
-  return (
-    <section aria-label="Live capture" style={{ padding: 16, background: '#0d1929' }}>
-      <strong>Local devices · {id}</strong>
-      <p>Camera frames and microphone audio go to the local evaluation service. Ajna stores transcript text, frame counts, audio duration and review flags locally. Raw recordings are not saved. Obtain consent before starting.</p>
-      <video ref={video} muted playsInline width="320" />
-      <p role="status">{status}</p>
-      <p>Latest face count {metrics.vision?.face_count ?? '–'} · Audio RMS {metrics.audio_speech?.rms_energy ?? '–'}</p>
-      {text && <p>{text}</p>}
-      {!status && <button className="btn-primary" onClick={() => begin(true)}>Start camera and microphone</button>}
-      {!status && <button className="btn-glass" onClick={() => begin(false)}>Start microphone only</button>}
-      <button className="btn-glass" onClick={() => { release.current?.(); close(); }}>Close capture</button>
-    </section>
-  );
-}
-
-
-const inputStyle = {display:'block',width:'100%',background:'#101a30',color:'#edf4ff',padding:10,border:'1px solid #44536c',borderRadius:8,marginTop:6};
-
-function Report({report, close}) {
-  const o = report.observations;
-  const scores = report.rubric?.human_scores;
-  return <section style={{padding:20,marginTop:16,background:'#101a30',borderRadius:12,lineHeight:1.75,overflowWrap:'anywhere'}}>
-    <button className="btn-glass" style={{float:'right'}} onClick={close}>Close report</button>
-    <h3>Session report · {report.mode}</h3>
-    {o.capture_pending && <p role="alert">Capture is open or ended unexpectedly. Reopen the report after capture finishes.</p>}
-    {o.transcription_unavailable && <p role="alert">Speech recognition was unavailable for part or all of this session.</p>}
-    <p>{o.audio_seconds} seconds of audio · {o.frames} frames analyzed · {o.word_count} transcribed words</p>
-    {report.mode === 'communication' && <p>Words per minute including pauses · {o.words_per_minute ?? 'Insufficient audio or text'}</p>}
-    {report.mode === 'interview' && <>
-      <p>Reference answer · {report.reference_answer || 'None provided'}</p>
-      <p>Whole-answer similarity · {o.whole_answer_similarity ?? 'Unavailable'}</p>
-      {o.whole_answer_similarity == null && <small>Requires a closed capture, transcript, reference and local model. Long inputs are skipped to avoid truncation.</small>}
-      <p>Mean segment similarity · {o.mean_segment_similarity ?? 'Unavailable'}</p>
-      <small>Cosine similarity ranges from −1 to 1. This is not a grade. It measures wording and meaning overlap. Verify factual correctness separately.</small>
-    </>}
-    {report.mode === 'proctoring' && <p>{o.frames ? o.no_face+' frames without a detected face · '+o.multiple+' frames with multiple detections' : 'No video observations'}. Check framing and lighting before interpreting any flag.</p>}
-    <h4>Transcript · elapsed captured audio</h4>
-    {o.transcript.length === 0 && <p>No transcript saved.</p>}
-    {o.transcript.map((s,i) => <p key={i}><strong>{s.seconds}s</strong> · {s.text} {s.similarity != null && <small> (similarity {s.similarity})</small>}</p>)}
-    <h4>Review flags · {report.evidence.length}</h4>
-    {report.evidence.map(e => <p key={e.evidence_id}>{e.timestamp_start.toFixed(1)}–{e.timestamp_end.toFixed(1)}s · {e.indicator}</p>)}
-    <h4>Evaluator review</h4>
-    {scores ? Object.entries(scores).map(([k,v]) => <p key={k}>{k} · {v}</p>) : <p>No ratings submitted.</p>}
-    {report.notes.map(n => <p key={n.id}>{n.text}</p>)}
-  </section>;
+export default function SessionDossiers({reports,onCapture}){
+ const [sessions,setSessions]=useState(null),[busy,setBusy]=useState(true)
+ const [panel,show]=useState(null),[error,fail]=useState(''),[notice,tell]=useState('')
+ const [filter,select]=useState(''),[text,search]=useState('')
+ function close(){show(null);fail('');onCapture(false)}
+ async function load(signal){
+   try{
+     const rows=await (await staffFetch(base,{signal})).json()
+     if(!signal?.aborted)setSessions(rows)
+   }catch{if(!signal?.aborted)fail('Could not load sessions. Check your connection or sign in again.')}
+   finally{if(!signal?.aborted)setBusy(false)}
+ }
+ useEffect(()=>{
+   const abort=new AbortController()
+   queueMicrotask(()=>{if(!abort.signal.aborted)load(abort.signal)})
+   return ()=>abort.abort()
+ },[])
+ async function change(action,s){
+   setBusy(true);fail('');tell('')
+   const create=action==='create'
+   try{
+     const path=create?'':'/'+encodeURIComponent(s.id)+'/'+action
+     const result=await (await staffFetch(base+path,post(create?s:undefined))).json()
+     close();select('');search('')
+     if(create){
+       setSessions(old=>[result,...(old||[])])
+       tell('Session created. Select Start session to choose your devices.')
+     }else{
+       const updated={...s,status:action==='start'?'active':'completed'}
+       setSessions(old=>old.map(row=>row.id===s.id?updated:row))
+       if(action==='start'){onCapture(true);show({type:'capture',s:updated})}
+       else tell('Session completed. Open the report to check the saved observations.')
+     }
+   }catch{fail('Request failed. Close this panel and refresh the list before trying again.')}
+   finally{setBusy(false)}
+ }
+ const rows=visibleSessions(sessions||[],reports,filter,text)
+ function open(type,s,tab){fail('');tell('');if(type==='capture')onCapture(true);show({type,s,tab})}
+ const titles={create:'New session',capture:(modes.find(m=>m.id===panel?.s?.config?.mode)?.name||'Session')+' Â· Live capture',stop:'Finish session?',review:'Session review'}
+ return <>
+ <div className="between"><div><span className="eyebrow">{reports?'Completed sessions':'Local assessment'}</span><h1>{reports?'Reports':'Sessions'}</h1></div>
+ <div className="row"><button onClick={()=>{tell('');fail('');setBusy(true);load()}} disabled={busy}><RefreshCw/>Refresh</button>
+ {!reports&&<button className="primary" disabled={busy||!sessions||!!error} onClick={()=>open('create')}><Plus/>New session</button>}</div></div>
+ <p>{reports?'Review completed sessions, save ratings and export JSON reports.':'Create a session, start live capture on this computer, then finish and review.'}</p>
+ {!reports&&sessions&&<div className="tiles stats">{[['created','Ready to start'],['active','In progress'],['completed','Completed']].map(([id,name])=>
+ <button className="card" key={id} aria-pressed={filter===id} onClick={()=>select(filter===id?'':id)}><small>{name}</small><strong>{sessions.filter(s=>s.status===id).length}</strong></button>)}</div>}
+ {notice&&<p className="success" role="status">{notice}</p>}
+ {!panel&&error&&<p role="alert">{error}</p>}
+ <section className="card list"><div className="between toolbar">
+ <div className="search"><Search/><input type="search" aria-label="Search sessions" placeholder="Search by prompt, type or ID" value={text} onChange={e=>search(e.target.value)}/></div>
+ {!reports&&<select aria-label="Filter by status" value={filter} onChange={e=>select(e.target.value)}><option value="">All statuses</option>{Object.entries(labels).map(([id,name])=><option key={id} value={id}>{name}</option>)}</select>}</div>
+ {busy&&!panel&&<p className="empty" role="status">Loading sessionsâ€¦</p>}
+ {!busy&&!error&&!rows.length&&<div className="empty"><ClipboardList/><h2>{filter||text?'No matches':reports?'No reports yet':'Create your first session'}</h2>
+ <p>{filter||text?'Change your search or clear the filters.':reports?'Completed sessions will appear here.':'Choose New session above to set up an interview, speaking task or proctoring session.'}</p>
+ {(filter||text)&&<button onClick={()=>{select('');search('')}}>Clear filters</button>}</div>}
+ {!busy&&rows.map(s=>{
+ const mode=modes.find(m=>m.id===s.config.mode),Icon=mode?.icon||FileText
+ return <article className="session" key={s.id}><div className="sessionInfo">
+ <span className={'symbol '+s.config.mode}><Icon/></span><div><div className="row"><strong>{mode?.name||s.config.mode}</strong><span className={'pill '+s.status}>{labels[s.status]||s.status}</span></div>
+ <p>{s.config.prompt||'No prompt provided'}</p><small>{date(s)} Â· {s.id.slice(0,8)}</small></div></div>
+ <div className="row">
+ {s.status==='created'&&<button className="primary" disabled={busy} onClick={()=>change('start',s)}><Play/>Start session</button>}
+ {s.status==='active'&&<><button className="primary" onClick={()=>open('capture',s)}><Video/>Live capture</button><button className="danger" disabled={busy} onClick={()=>open('stop',s)}><Square/>Finish</button></>}
+ <button onClick={()=>open('review',s,'Report')}><FileText/>{s.status==='completed'?'View report':'Review'}</button>
+ <button onClick={()=>open('review',s,s.status==='completed'?'Rubric':'Notes')}>{s.status==='completed'?'Rubric':'Notes'}</button></div></article>})}
+ {sessions&&<small className="foot">Showing {rows.length} of the latest {sessions.length} sessions Â· Up to 50 loaded</small>}</section>
+ {panel&&<Modal title={titles[panel.type]} locked={busy} close={close}>
+ {error&&<p role="alert">{error}</p>}
+ {panel.type==='create'&&<Creator create={s=>change('create',s)} busy={busy}/>}
+ {panel.type==='capture'&&<CapturePanel session={panel.s} close={()=>{close();tell('Devices closed. Select Finish when the session is over.')}}/>}
+ {panel.type==='stop'&&<><p>{panel.s.config.prompt||panel.s.config.mode}</p><p>This ends the session even if no audio or video was captured. You can still add notes and ratings.</p><div className="row"><button disabled={busy} onClick={close}>Keep active</button><button className="primary" disabled={busy} onClick={()=>change('stop',panel.s)}>Finish session</button></div></>}
+ {panel.type==='review'&&<Review session={panel.s} initial={panel.tab}/>}
+ </Modal>}</>
 }

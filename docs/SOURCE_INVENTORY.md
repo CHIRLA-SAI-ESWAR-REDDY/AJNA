@@ -86,28 +86,30 @@ Static imports from the API and React entry points include conditional imports. 
 | frontend/src/App.css | Found | — |
 | frontend/src/App.jsx | Found | — |
 | frontend/src/components/AdminCockpit.jsx | Found | — |
-| frontend/src/components/AjnaAmbientBackground.jsx | Found | — |
+| frontend/src/components/AjnaAmbientBackground.jsx | Untraced | — |
 | frontend/src/components/AnswerIntelligencePanel.jsx | Untraced | — |
 | frontend/src/components/ASRStream.jsx | Untraced | — |
 | frontend/src/components/AudioInstrument.jsx | Untraced | — |
 | frontend/src/components/AuthPortal.jsx | Found | — |
-| frontend/src/components/CandidateCockpit.jsx | Found | sample, fallback |
+| frontend/src/components/CandidateCockpit.jsx | Found | — |
 | frontend/src/components/CommandBar.jsx | Untraced | — |
 | frontend/src/components/CommandPalette.jsx | Untraced | — |
 | frontend/src/components/EngineStatusIndicator.jsx | Untraced | — |
-| frontend/src/components/EvaluatorCockpit.jsx | Found | — |
-| frontend/src/components/EvaluatorNotesDrawer.jsx | Found | — |
-| frontend/src/components/EvaluatorRubricModal.jsx | Found | — |
+| frontend/src/components/EvaluatorCockpit.jsx | Untraced | — |
+| frontend/src/components/EvaluatorNotesDrawer.jsx | Untraced | — |
+| frontend/src/components/EvaluatorRubricModal.jsx | Untraced | — |
 | frontend/src/components/EvidenceFeed.jsx | Untraced | — |
 | frontend/src/components/FusionRadar.jsx | Untraced | — |
+| frontend/src/components/modes.js | Found | — |
 | frontend/src/components/PerceptionSurface.jsx | Untraced | sample |
 | frontend/src/components/ReportModal.jsx | Untraced | — |
 | frontend/src/components/SessionDossiers.jsx | Found | — |
-| frontend/src/components/ShowcaseLanding.jsx | Found | preview |
+| frontend/src/components/SessionReview.jsx | Found | — |
+| frontend/src/components/ShowcaseLanding.jsx | Found | — |
 | frontend/src/components/StateEstimationInstrument.jsx | Untraced | — |
 | frontend/src/components/TemporalTimeline.jsx | Untraced | — |
 | frontend/src/components/TitleBar.jsx | Found | — |
-| frontend/src/components/WorkspaceHeader.jsx | Found | preview |
+| frontend/src/components/WorkspaceHeader.jsx | Untraced | preview |
 | frontend/src/hooks/useMediaCapture.js | Untraced | sample, fallback |
 | frontend/src/index.css | Found | — |
 | frontend/src/main.jsx | Found | — |
@@ -115,5 +117,6 @@ Static imports from the API and React entry points include conditional imports. 
 | frontend/src/services/liveCapture.js | Found | — |
 | frontend/src/services/packet.js | Found | — |
 | frontend/src/services/websocket.js | Untraced | — |
+| frontend/src/services/workspace.js | Found | — |
 | frontend/src/stores/authStore.js | Found | — |
 | frontend/src/stores/sessionStore.js | Untraced | — |

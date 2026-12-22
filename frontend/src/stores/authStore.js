@@ -9,7 +9,7 @@ const getStoredAuth = () => {
     const userStr = localStorage.getItem('ag_user');
     const user = userStr ? JSON.parse(userStr) : null;
     return { token, refreshToken, user, isAuthenticated: !!(token && user) };
-  } catch (e) {
+  } catch {
     return { token: null, refreshToken: null, user: null, isAuthenticated: false };
   }
 };
@@ -127,7 +127,7 @@ const useAuthStore = create((set, get) => ({
       if (!res.ok) return null;
       const data = await res.json();
       return data.ticket;
-    } catch (e) {
+    } catch {
       console.warn('Failed to obtain WebSocket ticket:', e);
       return null;
     }
@@ -146,6 +146,7 @@ export function staffFetch(url, options = {}) {
   const headers = new Headers(options.headers);
   headers.set('Authorization', 'Bearer ' + token);
   return fetch(url, { ...options, headers }).then((response) => {
+    if (response.status === 401 && useAuthStore.getState().token === token) useAuthStore.getState().logout();
     if (!response.ok) throw new Error('Request failed: ' + response.status);
     return response;
   });

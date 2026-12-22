@@ -5,7 +5,7 @@ Baseline 0231c36 · 22 December 2026. Each row requires implementation, integrat
 | Phase | Current evidence and remaining scope | Acceptance gate |
 |---|---|---|
 | 0 Foundation | Local checkpoint, startup checks and inventory. Installation and deployment to the primary checkout still open | Fresh install, live service health and confirmed Git state |
-| 1 UI | Mixed styles, confusing workspace tabs and below-fold capture controls | Consistent accessible landing, role navigation, forms, errors and device controls at laptop and mobile widths |
+| 1 UI | Role-specific React UI and device dialog built. See docs/PHASE1.md. Authenticated live verification remains open | Consistent accessible landing, role navigation, forms, errors and device controls at laptop and mobile widths |
 | 2 Identity | JWT, candidate signup, staff provisioning and evaluator ownership. Recovery, activation, refresh revocation and profile management pending | Full role and resource isolation tests including expired tokens |
 | 3 Assignments | Sessions exist. No shared assessment, invitation, schedule, submission or publication state | Two accounts complete the same assigned assessment and receive published feedback |
 | 4 Streaming | Evaluator-local WebSocket media, timing and retries. Candidate access denied | Assigned participant device checks, timed questions, reconnect, consent and durable finalization |
@@ -20,7 +20,7 @@ Baseline 0231c36 · 22 December 2026. Each row requires implementation, integrat
 | 13 Communication | Duration and pace | Native and English tasks, reading, spontaneous speech, pronunciation validation and longitudinal comparison |
 | 14 Reports | Session report and JSON | Role-specific history, charts, human overrides, publication and authorized PDF/CSV/JSON exports |
 | 15 Administration | Database counts and process-local configuration | User lifecycle, effective model configuration, audit, retention, consent, deletion, backup and restore |
-| 16 Validation | Component and handler tests only at this checkpoint | Browser workflows, load, outage recovery, data isolation, held-out ML benchmarks and subgroup review |
+| 16 Validation | Component, handler, role navigation and screen rendering tests | Browser workflows, load, outage recovery, data isolation, held-out ML benchmarks and subgroup review |
 | 17 Release | Local launcher and existing web build | Clean build, Docker, CI, HTTPS/WSS, Electron installer, hosting and rollback rehearsal |
 | 18 Delivery | Setup notes and inventory | Verified guides, API/schema diagrams, model cards, licenses, evaluation evidence and versioned release |
 
