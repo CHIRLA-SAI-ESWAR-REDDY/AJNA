@@ -173,6 +173,11 @@ def test_live_capture(api):
             continue
         row = api("amy","POST",path+"/advance",{"revision":pos+1}).json()
     assert row["status"] == "submitted" and len(row["runs"]) == 3
+    review_url = path+"/answers/0/review"
+    guide = {"source":"en","reference":"Expected","concepts":["FIFO"]}
+    assert api("sam","POST",review_url,guide).status_code==409
+    assert api("ben","POST",review_url,guide).status_code==403
+    assert api("jay","POST",review_url,guide).status_code==404
     for key, run in row["runs"].items():
         assert run["vision"]["continuity"] == bool(run["question"])
         assert "events" in run["vision"]
@@ -245,4 +250,8 @@ def test_local_whisper_recording(api):
                 assert 0 <= word["start"] < word["end"] <= source.getnframes()/16000+.001
     matching = api("sam","POST",url,{"language":"en","reference":data["text"]}).json()
     assert matching["errors"]["wer"]["percent"]==0
+    report = api("sam","POST",path+"/answers/0/review",
+                 {"source":"en","reference":"First in first out","concepts":["first"]})
+    assert report.status_code == 200, report.text
+    assert report.json()["answer"] == data["text"]
     assert "errors" not in api("pat","POST",url,{"language":"en"}).json()

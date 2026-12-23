@@ -108,3 +108,16 @@ test('multilingual review and honest missing confidence',()=>{
  assert.match(html,/00:03/)
  assert.doesNotMatch(html,/88%|NaN/)
 })
+
+import {Findings} from '../src/components/AnswerReview'
+test('private answer controls are absent from candidate results',()=>{
+ const row={id:'a',status:'published',questions:['Explain queues'],answers:['FIFO'],review:{score:90,feedback:'Good'}}
+ assert.doesNotMatch(renderToStaticMarkup(<Attempt row={row} candidate/>),/Review answer content/)
+ assert.match(renderToStaticMarkup(<Attempt row={row} candidate={false}/>),/Review answer content/)
+})
+test('concept review reports unavailable semantic measurements',()=>{
+ const result={model:null,concepts:[{concept:'FIFO',status:'Exact phrase'}],conflicts:[],agreement_checks:[],word_count:1,unique_words:1,sentences:1}
+ const html=renderToStaticMarkup(<Findings data={{answer:'FIFO',result}}/>)
+ assert.match(html,/Semantic comparison unavailable/)
+ assert.match(html,/Exact phrase/)
+})

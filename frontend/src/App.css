@@ -135,3 +135,7 @@ dialog::backdrop{background:#09153299;backdrop-filter:blur(3px)}
 .transcript-lines .row{gap:6px;margin-bottom:8px}
 .transcript-lines .row button{display:grid;gap:3px;padding:6px 10px}
 .transcript-lines small{font-weight:400}
+
+.findings{padding:12px 0;overflow-wrap:anywhere}
+.findings article{border-left:3px solid var(--accent);padding:10px 14px;background:var(--surface);margin:12px 0}
+.findings .row span{padding:8px;border-radius:8px;background:var(--tint)}
