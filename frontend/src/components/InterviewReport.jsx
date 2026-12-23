@@ -61,18 +61,6 @@ export function QuestionReview({row,index}){
 }
 
 export function PublishedReport({row}){
- const [error,setError]=useState('')
- async function download(){
-   try{
-     const report=await get(row.id,'interview-report')
-     const link=document.createElement('a')
-     link.href=URL.createObjectURL(new Blob([JSON.stringify(report,null,2)],{type:'application/json'}))
-     link.download='Ajna-interview-'+row.id+'.json'
-     link.click()
-     setTimeout(()=>URL.revokeObjectURL(link.href),10000)
-     setError('')
-   }catch(ex){setError(ex.message)}
- }
  return <section className="notice">
    <h3>Published interview report</h3>
    {row.review.items?.map((item,i)=><article key={i} className="summary-row">
@@ -82,7 +70,5 @@ export function PublishedReport({row}){
      <p className="response">{item.comment}</p>
    </article>)}
    {!row.review.items&&<p>This earlier report contains overall feedback only.</p>}
-   <button type="button" onClick={download}>Download report (JSON)</button>
-   {error&&<p role="alert">{error}</p>}
  </section>
 }

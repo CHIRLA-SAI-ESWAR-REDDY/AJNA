@@ -37,6 +37,7 @@ async def create_indexes():
     await db.assignments.create_index("id", unique=True)
     for key in ("candidate_id", "owner_id"):
         await db.assignments.create_index([(key, 1), ("created", -1), ("id", 1)])
+        await db.assignments.create_index([(key, 1), ("status", 1), ("published", -1), ("id", 1)])
 
     # Users Indexes
     await db[USERS_COLLECTION].create_indexes([
