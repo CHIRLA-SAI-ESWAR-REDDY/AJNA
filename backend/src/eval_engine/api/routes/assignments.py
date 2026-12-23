@@ -1,9 +1,10 @@
 """Scheduled written assessments. Each invitation owns one independent attempt."""
+import asyncio
 import time
 from uuid import uuid4
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, StringConstraints
 from pymongo import ReturnDocument
 
@@ -157,3 +158,94 @@ async def review(uid: str, body: Review, user: User = staff):
     if body.publish:
         changes.update(status="published", published=time.time())
     return await transition(uid, user, body.revision, "submitted", changes)
+
+
+class AnswerGuide(BaseModel):
+    reference: str = Field(min_length=1,max_length=4000)
+    concepts: list[Annotated[str, StringConstraints(strip_whitespace=True,min_length=1,max_length=240)]] = Field(min_length=1,max_length=20)
+    source: Literal["draft","auto","en","te","hi","mixed"] = "draft"
+    version: str | None = None
+
+
+class Decision(BaseModel):
+    version: str
+    verdict: Literal["Correct","Partially correct","Incorrect","Insufficient evidence"]
+    notes: str = Field(max_length=2000)
+
+
+async def review_target(uid,index,user,response):
+    response.headers["Cache-Control"] = "no-store"
+    row = await lookup(uid,user)
+    if row["status"] not in ("submitted","published") or not 0 <= index < len(row["questions"]):
+        raise HTTPException(404,"No submitted answer.")
+    return row, {"_id":f"{uid}:{index}"}
+
+
+async def submitted_text(row,index,source):
+    if row.get("mode")!="live":
+        return row["answers"][index]
+    clips = sorted((r["started"],key,r) for key,r in row.get("runs",{}).items()
+                   if r["question"]==index and r["chunks"])
+    parts = []
+    for _,key,run in clips:
+        if source=="draft":
+            parts.append(" ".join(s["text"] for s in run["segments"]))
+        else:
+            saved = await get_database().transcript_reviews.find_one(
+                {"_id":key+":"+source,"assignment":row["id"],"version":1})
+            if not saved:
+                raise HTTPException(409,"Transcribe every clip for this question in the selected mode first.")
+            parts.append(saved["transcript"]["text"])
+    if not parts or any(not part.strip() for part in parts):
+        raise HTTPException(422,"A clip has no recognized words. Check the recordings before evaluating.")
+    return "\n".join(parts)
+
+
+answer_lock = asyncio.Lock()
+
+
+@router.get("/{uid}/answers/{index}/review")
+async def read_analysis(uid: str,index: int,response: Response,user: User = staff):
+    _,query = await review_target(uid,index,user,response)
+    return await get_database().answer_reviews.find_one(query,{"_id":0}) or {}
+
+
+@router.post("/{uid}/answers/{index}/review")
+async def analyze_submission(uid: str,index: int,body: AnswerGuide,response: Response,user: User = staff):
+    from ...core.nlp.answer_review import analyze, tokens
+
+    row,query = await review_target(uid,index,user,response)
+    if not tokens(body.reference) or not all(tokens(c) for c in body.concepts):
+        raise HTTPException(422,"Enter a reference and readable concepts.")
+    answer = await submitted_text(row,index,body.source)
+    if len(answer)>30000:
+        raise HTTPException(422,"Answer exceeds the 30,000 character analysis limit.")
+    async with answer_lock:
+        try:
+            result = await asyncio.to_thread(analyze,row["questions"][index],answer,body.reference,body.concepts)
+        except ValueError as exc:
+            raise HTTPException(422,str(exc)) from exc
+        record = dict(guide=body.model_dump(exclude={"version"}),answer=answer,result=result,
+                      version=str(uuid4()),reviewer=user.id,updated=time.time())
+        reviews = get_database().answer_reviews
+        if body.version is None:
+            previous = await reviews.find_one_and_update(query,{"$setOnInsert":record},upsert=True)
+            ok = previous is None
+        else:
+            write = await reviews.replace_one({**query,"version":body.version},record)
+            ok = write.matched_count
+        if not ok:
+            raise HTTPException(409,"Review changed. Reopen this assignment.")
+    return record
+
+
+@router.put("/{uid}/answers/{index}/review")
+async def decide(uid: str,index: int,body: Decision,response: Response,user: User = staff):
+    _,query = await review_target(uid,index,user,response)
+    decision = dict(verdict=body.verdict,notes=body.notes.strip(),reviewer=user.id,at=time.time())
+    updated = await get_database().answer_reviews.find_one_and_update(
+        {**query,"version":body.version},{"$set":{"decision":decision,"version":str(uuid4())}},
+        {"_id":0},return_document=ReturnDocument.AFTER)
+    if not updated:
+        raise HTTPException(409,"Review changed. Reopen this assignment.")
+    return updated

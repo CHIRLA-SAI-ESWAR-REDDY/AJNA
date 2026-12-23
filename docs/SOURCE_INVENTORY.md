@@ -41,8 +41,10 @@ Static imports from the API and React entry points include conditional imports. 
 | backend/src/eval_engine/core/llm/prompt_builder.py | Untraced | — |
 | backend/src/eval_engine/core/nlp/__init__.py | Found | — |
 | backend/src/eval_engine/core/nlp/answer_evaluator.py | Found | — |
+| backend/src/eval_engine/core/nlp/answer_review.py | Found | — |
 | backend/src/eval_engine/core/nlp/concept_extractor.py | Found | fallback |
 | backend/src/eval_engine/core/nlp/grammar_checker.py | Found | — |
+| backend/src/eval_engine/core/nlp/local_minilm.py | Found | — |
 | backend/src/eval_engine/core/nlp/nlp_engine.py | Found | — |
 | backend/src/eval_engine/core/nlp/question_classifier.py | Found | — |
 | backend/src/eval_engine/core/nlp/semantic_analyzer.py | Found | fallback, model |
@@ -96,6 +98,7 @@ Static imports from the API and React entry points include conditional imports. 
 | frontend/src/components/AdminCockpit.jsx | Found | — |
 | frontend/src/components/AjnaAmbientBackground.jsx | Untraced | — |
 | frontend/src/components/AnswerIntelligencePanel.jsx | Untraced | — |
+| frontend/src/components/AnswerReview.jsx | Found | — |
 | frontend/src/components/ASRStream.jsx | Untraced | — |
 | frontend/src/components/Assignments.jsx | Found | — |
 | frontend/src/components/AudioInstrument.jsx | Untraced | — |

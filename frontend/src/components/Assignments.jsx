@@ -1,4 +1,5 @@
 import {useEffect,useState} from 'react'
+import AnswerReview from './AnswerReview'
 import Interview,{Evidence} from './Interview'
 import {staffFetch} from '../stores/authStore'
 
@@ -74,6 +75,7 @@ export function Attempt({row,candidate,now,change}){
        <h3>{i+1}. {question}</h3>
        {live?<Evidence row={row} index={i} candidate={candidate}/>:showEditor?<label>Answer {i+1}<textarea readOnly={!writing} rows="5" name="answer" maxLength="10000" defaultValue={row.answers?.[i]||''}/></label>:
         <p className="response">{row.answers?.[i]||'No submitted answer yet.'}</p>}
+       {!candidate&&['submitted','published'].includes(row.status)&&<AnswerReview id={row.id} index={i} live={live}/>}
      </section>)}
      {writing&&<p>{row.saved?'Last saved '+date(row.saved):'Save a draft before leaving. Drafts are not submitted automatically.'}</p>}
      {reviewing&&<>
