@@ -1,6 +1,6 @@
 # Ajna | Phase 1 interface
 
-The current app supports local evaluator-led sessions. Candidate practice offers an editable question, private notes, a timer and optional local camera preview. It cannot submit an assigned interview to another user yet. Admin counts come from MongoDB. See [implementation status](IMPLEMENTATION_PLAN.md) before describing any ML capability.
+The current app supports local evaluator-led sessions. Candidate practice offers an editable question, private notes, a timer and optional local camera preview. Assessments supports written submissions and timed live interviews with saved audio, camera counts and optional local transcription. Admin counts come from MongoDB. See [implementation status](IMPLEMENTATION_PLAN.md) before describing any ML capability.
 
 The authoritative remote is https://github.com/CHIRLA-SAI-ESWAR-REDDY/AJNA.git on master. This checkpoint is based on 0231c36 and incorporates selected changes from release 377d7d5 without importing the unrelated Git history. The separate offline interview, demo server, private data, environment, model weights and local logs are excluded.
 
@@ -36,4 +36,4 @@ From the root with Python 3.11 and Node 22.12+ or a compatible newer release:
     npm test
     npm run build
 
-The launcher serves web, the Phase 3 production build. Source changes require a fresh frontend build and replacing web with the verified contents of frontend/dist. The packaged site does not need Node. With Ajna stopped, run `python -B start.py --create-admin` to create an administrator. See [Phase 3 written assessments](docs/PHASE3.md), [Phase 2 accounts](docs/PHASE2.md), [Phase 1 changes](docs/PHASE1.md) and the [Phase 0 audit](docs/PHASE0.md) for test scope and unresolved environment checks.
+The launcher serves web, the Phase 4 production build. Source changes require a fresh frontend build and replacing web with the verified contents of frontend/dist. The packaged site does not need Node. With Ajna stopped, run `python -B start.py --create-admin` to create an administrator. See [Phase 4 live interviews](docs/PHASE4.md), [Phase 3 written assessments](docs/PHASE3.md), [Phase 2 accounts](docs/PHASE2.md), [Phase 1 changes](docs/PHASE1.md) and the [Phase 0 audit](docs/PHASE0.md) for test scope and unresolved environment checks.

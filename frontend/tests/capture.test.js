@@ -125,3 +125,21 @@ test('microphone only never requests or sends camera frames', async t => {
   stop();
   assert.equal(d.stops, 1);
 });
+
+test('assigned capture uses question route and waits for save confirmation',async t=>{
+ const d=devices()
+ const received=[]
+ const stop=liveCapture('uid',d.video,async()=>'short',m=>received.push(m.type),()=>{},true,'/ws/interview/uid/0')
+ t.after(stop)
+ await delay(20)
+ const socket=d.sockets[0]
+ assert.ok(socket.url.includes('/ws/interview/uid/0?ticket=short'))
+ assert.equal(stop.finish(),false)
+ socket.verify('uid')
+ assert.equal(stop.finish(),true)
+ assert.equal(socket.sent.at(-1).byteLength,0)
+ assert.equal(received.length,0)
+ socket.onmessage({data:JSON.stringify({type:'saved'})})
+ assert.deepEqual(received,['saved'])
+ assert.equal(d.audioClosed,1)
+})

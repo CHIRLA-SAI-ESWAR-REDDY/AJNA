@@ -16,8 +16,8 @@ const icons={Assessments:ClipboardList,Users,Activity,Overview:LayoutDashboard,S
 function Brand(){return <span className="brand"><img alt="" src="./mark.svg"/>Ajna</span>}
 function Guide({role}){
  const steps=role==='candidate'?['Choose a practice question or write your own.','Start the timer. Speak aloud and check your framing with the optional camera preview.','Stop the timer and review your own notes. Nothing is submitted to an evaluator.']:['Open Sessions and choose New session. Select a mode and add a prompt.','Start the session, obtain consent and select a device option. Wait for Streaming before speaking.','Close capture, then finish the session. Open Reports to check that audio, frames and words were saved.','Review the transcript and evidence. Save notes, fill in your rubric and export the report as JSON.']
- return <><h1>Getting started</h1><section className="card"><h2>Written assessments</h2><p>{role==='candidate'?'Open Assessments and choose an invitation. Start when it opens, save drafts and submit before the deadline. Return here for published feedback.':'Choose Assessments, then New assessment. Enter registered candidate emails, questions and a deadline. Open a submission to score it and publish feedback.'}</p></section><div className="card"><h2>{role==='candidate'?'Practice privately':'Run a local session'}</h2>{steps.map((s,i)=><p className="step" key={i}><b>{i+1}</b>{s}</p>)}</div>
- <div className="card"><h2>What happens to my data?</h2><p>{role==='candidate'?'Practice notes and camera previews stay on this page. Leaving the page clears them.':'Transcripts, timestamps, device counts, notes and ratings are stored in local MongoDB. Raw video and audio are not saved. Exported reports may contain personal information.'}</p><p>Speech recognition and similarity require available local models. Camera observations alone cannot establish misconduct.</p></div></>
+ return <><h1>Getting started</h1><section className="card"><h2>Assessments</h2><p>{role==='candidate'?'Open Assessments and choose an invitation. Start when it opens, save drafts and submit before the deadline. Return here for published feedback.':'Choose Assessments, then New assessment. Enter registered candidate emails, questions and a deadline. Open a submission to score it and publish feedback.'}</p></section><div className="card"><h2>{role==='candidate'?'Practice privately':'Run a local session'}</h2>{steps.map((s,i)=><p className="step" key={i}><b>{i+1}</b>{s}</p>)}</div>
+ <div className="card"><h2>What happens to my data?</h2><p>{role==='candidate'?'Practice notes and camera previews stay on this page. Leaving the page clears them.':'Transcripts, timestamps, device counts, notes and ratings are stored in local MongoDB. Assigned live interviews save audio for review. Raw video is not saved. Exported reports may contain personal information.'}</p><p>Speech recognition and similarity require available local models. Camera observations alone cannot establish misconduct.</p></div></>
 }
 
 function Workspace({user,themeButton}){
@@ -49,7 +49,7 @@ function Workspace({user,themeButton}){
  <div className="desk"><header className="bar"><span className="context">{role} <span>/</span> {page}</span><div className="row">{themeButton}<button disabled={capture} onClick={()=>change('exit')}><LogOut/>Sign out</button></div></header>
  <main id="content" tabIndex="-1">
  {role==='admin'&&['Users','Activity'].includes(page)&&<People key={page} activity={page==='Activity'}/>}
- {page==='Assessments'&&<Assignments candidate={role==='candidate'} dirty={dirty} onDirty={setDirty}/>}
+ {page==='Assessments'&&<Assignments onCapture={setCapture} candidate={role==='candidate'} dirty={dirty} onDirty={setDirty}/>}
  {page==='Overview'&&<AdminCockpit open={()=>change('Sessions')}/>}
  {page==='Practice'&&<CandidateCockpit/>}
  {['Sessions','Reports'].includes(page)&&<SessionDossiers key={page} reports={page==='Reports'} onCapture={setCapture}/>}

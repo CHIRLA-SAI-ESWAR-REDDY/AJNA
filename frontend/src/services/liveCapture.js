@@ -1,8 +1,9 @@
 import { packPacket } from './packet.js';
 
-export function liveCapture(id, video, getTicket, receive, status, useCamera = true) {
+export function liveCapture(id, video, getTicket, receive, status, useCamera = true, endpoint = '/ws/') {
+  if (endpoint === '/ws/') endpoint += encodeURIComponent(id);
   let ws, context, media, processor, frames, timeout, retry;
-  let ready = false, ended = false, pending = false, attempts = 0;
+  let finishing = false, ready = false, ended = false, pending = false, attempts = 0;
   function stop(reason) {
     if (ended) return;
     ended = true;
@@ -30,7 +31,7 @@ export function liveCapture(id, video, getTicket, receive, status, useCamera = t
       const ticket = await getTicket(id);
       if (ended) return;
       if (!ticket) return stop('Cannot authorize stream. Check login and session access.');
-      const socket = new WebSocket('ws://localhost:8000/ws/' + encodeURIComponent(id) +
+      const socket = new WebSocket('ws://localhost:8000' + endpoint +
         '?' + new URLSearchParams({ ticket }));
       ws = socket;
       timeout = setTimeout(() => socket.close(), 60000);
@@ -41,14 +42,15 @@ export function liveCapture(id, video, getTicket, receive, status, useCamera = t
         if (msg.type === 'auth_verified' && msg.session_id === id) {
           clearTimeout(timeout);
           ready = true;
+          if (msg.until) receive(msg);
           status((useCamera ? 'Streaming camera and microphone' : 'Streaming microphone only') + (msg.transcription === false ? ' · Transcription unavailable' : ''));
-        } else if (ready) receive(msg);
+        } else if (msg.type === 'saved') {stop(); receive(msg);} else if (ready) receive(msg);
       };
       socket.onclose = event => {
         if (ended || socket !== ws) return;
         clearTimeout(timeout);
         ready = false;
-        if (event.code === 1008 || attempts >= 3) return stop('Stream stopped. Close and reopen to retry.');
+        if (finishing || event.code === 1008 || attempts >= 3) return stop('Stream stopped. Close and reopen to retry.');
         status('Reconnecting. No media is being sent.');
         retry = setTimeout(connect, 1000 * 2 ** attempts++);
       };
@@ -113,5 +115,15 @@ export function liveCapture(id, video, getTicket, receive, status, useCamera = t
     }
   }
   start();
+  stop.finish = () => {
+    if (!ready || ws.readyState !== 1) return false;
+    ready = false;
+    media?.getTracks().forEach(track => track.stop());
+    clearInterval(frames);
+    finishing = true;
+    ws.send(new ArrayBuffer(0));
+    timeout = setTimeout(() => stop('Save confirmation timed out. Reopen to check your recording.'),30000);
+    return true;
+  };
   return stop;
 }
