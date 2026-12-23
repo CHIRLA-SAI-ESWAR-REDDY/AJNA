@@ -52,7 +52,12 @@ def main():
     mode.add_argument("--setup", action="store_true", help="Install core dependencies and exit")
     mode.add_argument("--install-models", action="store_true", help="Install optional capture packages and exit")
     mode.add_argument("--create-admin", action="store_true", help="Provision a local administrator")
+    mode.add_argument("--check-coaching", action="store_true", help="Test local Ollama with synthetic text")
     args = parser.parse_args()
+    if args.check_coaching:
+        if not py.is_file():
+            raise RuntimeError("Run python start.py --setup first.")
+        raise SystemExit(sp.call([str(py), "-B", str(root/"tools/check_coaching.py")]))
     if args.check or args.check_models:
         if not py.is_file():
             raise RuntimeError("Missing environment. Run python start.py --setup first.")

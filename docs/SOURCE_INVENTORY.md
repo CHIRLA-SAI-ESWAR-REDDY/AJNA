@@ -38,9 +38,9 @@ Static imports from the API and React entry points include conditional imports. 
 | backend/src/eval_engine/core/fusion/probabilistic_state.py | Found | fixed trend |
 | backend/src/eval_engine/core/fusion/temporal_fusion.py | Found | — |
 | backend/src/eval_engine/core/fusion/timeline.py | Found | — |
-| backend/src/eval_engine/core/llm/__init__.py | Untraced | — |
-| backend/src/eval_engine/core/llm/llm_engine.py | Untraced | — |
-| backend/src/eval_engine/core/llm/prompt_builder.py | Untraced | — |
+| backend/src/eval_engine/core/llm/__init__.py | Found | — |
+| backend/src/eval_engine/core/llm/llm_engine.py | Found | — |
+| backend/src/eval_engine/core/llm/prompt_builder.py | Found | — |
 | backend/src/eval_engine/core/nlp/__init__.py | Found | — |
 | backend/src/eval_engine/core/nlp/answer_evaluator.py | Found | — |
 | backend/src/eval_engine/core/nlp/answer_review.py | Found | — |
@@ -107,6 +107,7 @@ Static imports from the API and React entry points include conditional imports. 
 | frontend/src/components/AudioReview.jsx | Found | — |
 | frontend/src/components/AuthPortal.jsx | Found | — |
 | frontend/src/components/CandidateCockpit.jsx | Found | — |
+| frontend/src/components/Coaching.jsx | Found | — |
 | frontend/src/components/CommandBar.jsx | Untraced | — |
 | frontend/src/components/CommandPalette.jsx | Untraced | — |
 | frontend/src/components/EngineStatusIndicator.jsx | Untraced | — |

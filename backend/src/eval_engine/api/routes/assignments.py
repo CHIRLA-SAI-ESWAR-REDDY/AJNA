@@ -249,3 +249,70 @@ async def decide(uid: str,index: int,body: Decision,response: Response,user: Use
     if not updated:
         raise HTTPException(409,"Review changed. Reopen this assignment.")
     return updated
+
+
+class CoachingConsent(BaseModel):
+    allowed: bool = Field(strict=True)
+
+
+class CoachingRequest(BaseModel):
+    language: Literal["English","Hindi","Telugu"] = "English"
+    source: Literal["draft","auto","en","te","hi","mixed"] = "draft"
+
+
+@router.put("/{uid}/coaching-consent")
+async def coaching_consent(uid: str, body: CoachingConsent, user: User = candidate):
+    if user.role != UserRole.CANDIDATE:
+        raise HTTPException(403,"Only the candidate can change consent.")
+    consent = {"allowed":body.allowed,"updated":time.time(),"version":str(uuid4())}
+    result = await collection().update_one(
+        {"id":uid,"candidate_id":user.id,"status":{"$in":["assigned","started","submitted"]}},
+        {"$set":{"coaching_consent":consent}})
+    if not result.matched_count:
+        raise HTTPException(409,"Reopen the assessment to check its status.")
+    return consent
+
+
+coaching_lock = asyncio.Lock()
+
+
+@router.post("/{uid}/answers/{index}/coaching")
+async def coaching(uid: str,index: int,body: CoachingRequest,response: Response,user: User = staff):
+    import hashlib
+    from ...core.llm.llm_engine import LLMEngine, InvalidDraft, ProviderUnavailable
+
+    row,_ = await review_target(uid,index,user,response)
+    consent = row.get("coaching_consent",{})
+    if not consent.get("allowed"):
+        raise HTTPException(403,"Candidate consent is required.")
+    if row["status"]!="submitted" or coaching_lock.locked():
+        raise HTTPException(409,"Check the assessment status or retry when the model is free.")
+    answer = await submitted_text(row,index,body.source)
+    question = row["questions"][index]
+    if not answer.strip() or len((answer+question).encode())>11500:
+        raise HTTPException(422,"Answer missing or exceeds the local model limit. Review manually.")
+    evidence = []
+    for i,line in enumerate(answer.splitlines()):
+        if not line.strip():
+            continue
+        key = hashlib.sha256(f"{uid}/{index}/{i}/{line}".encode()).hexdigest()[:16]
+        evidence.append({"id":f"Q{index+1}-{key}","text":line})
+    if len(evidence)>40:
+        raise HTTPException(422,"Too many evidence lines. Review manually.")
+    query = {"id":uid,**scope(user),"status":"submitted","coaching_consent.version":consent["version"],
+             "coaching_consent.allowed":True}
+    async with coaching_lock:
+        if not await collection().find_one(query,{"id":1}):
+            raise HTTPException(409,"Consent or submission changed.")
+        engine = LLMEngine()
+        try:
+            draft = await engine.process(dict(question=question,evidence=evidence,language=body.language))
+        except ProviderUnavailable as exc:
+            raise HTTPException(503,"Local Ollama model unavailable. Manual evaluation remains available.") from exc
+        except InvalidDraft as exc:
+            raise HTTPException(502,"Invalid draft or unmatched evidence. Review manually or retry.") from exc
+        finally:
+            await engine.shutdown()
+    if not await collection().find_one(query,{"id":1}):
+        raise HTTPException(409,"Consent or submission changed. Draft discarded.")
+    return dict(draft=draft,model=engine.model,language=body.language,evidence=evidence)
