@@ -31,6 +31,10 @@ async def create_indexes():
 
     await db.auth_events.create_index([("at", -1)])
 
+    await db.assignments.create_index("id", unique=True)
+    for key in ("candidate_id", "owner_id"):
+        await db.assignments.create_index([(key, 1), ("created", -1), ("id", 1)])
+
     # Users Indexes
     await db[USERS_COLLECTION].create_indexes([
         IndexModel([("email", ASCENDING)], unique=True, name="idx_users_email_unique"),

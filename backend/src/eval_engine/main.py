@@ -2,7 +2,7 @@ from fastapi import FastAPI, HTTPException
 from .database import get_database
 from fastapi.middleware.cors import CORSMiddleware
 from contextlib import asynccontextmanager
-from .api.routes import auth, sessions, websocket, reports, admin, accounts
+from .api.routes import auth, sessions, websocket, reports, admin, accounts, assignments
 from .events.event_bus import EventBus
 from .config import settings
 from .database import connect_to_mongo, close_mongo_connection, create_indexes
@@ -40,6 +40,7 @@ app.include_router(websocket.router)
 app.include_router(reports.router)
 app.include_router(admin.router)
 app.include_router(accounts.router)
+app.include_router(assignments.router)
 
 @app.get("/health")
 async def health_check():

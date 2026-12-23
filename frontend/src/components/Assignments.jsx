@@ -1,0 +1,166 @@
+import {useEffect,useState} from 'react'
+import {staffFetch} from '../stores/authStore'
+
+const date=value=>new Date(value*1000).toLocaleString()
+const epoch=value=>new Date(value).getTime()/1000
+async function request(path='',method='GET',body){
+ const r=await staffFetch('http://localhost:8000/api/assignments'+path,{
+   method,headers:{'Content-Type':'application/json'},body:JSON.stringify(body)
+ })
+ return r.json()
+}
+
+export function stage(row,now){
+ if(row.status==='published')return 'Results available'
+ if(row.status==='submitted')return 'Submitted'
+ if(now>=row.due)return 'Closed'
+ if(now<row.opens)return 'Scheduled'
+ return row.status==='started'?'In progress':'Ready'
+}
+
+export function CreateAssignment({save}){
+ function submit(event){
+   event.preventDefault()
+   const fields=Object.fromEntries(new FormData(event.currentTarget))
+   save({title:fields.title,emails:fields.emails.split(/[,;\s]+/).filter(Boolean),
+     questions:fields.questions.split('\n').map(s=>s.trim()).filter(Boolean),
+     opens:fields.opens?epoch(fields.opens):null,due:epoch(fields.due)})
+ }
+ return <form className="card" onSubmit={submit}>
+   <h2>New written assessment</h2>
+   <label>Title<input name="title" required maxLength="120" placeholder="Backend engineering interview"/></label>
+   <label>Candidate emails<textarea name="emails" required rows="2" placeholder="Separate registered emails with commas"/></label>
+   <p>Up to 30 candidates. Invitations appear in their Assessments tab.</p>
+   <label>Questions<textarea name="questions" required rows="6" placeholder="One question per line, up to 20 questions"/></label>
+   <div className="pair">
+     <label>Opens (optional)<input name="opens" type="datetime-local"/></label>
+     <label>Deadline<input name="due" type="datetime-local" required/></label>
+   </div>
+   <p>Times use this device’s time zone. Leave opening time blank to start immediately.</p>
+   <button className="primary">Assign assessment</button>
+ </form>
+}
+
+export function Attempt({row,candidate,now,change}){
+ const state=stage(row,now)
+ const writing=candidate&&state==='In progress'
+ const showEditor=candidate&&row.status==='started'
+ const reviewing=!candidate&&row.status==='submitted'
+ function submit(event){
+   event.preventDefault()
+   const final=event.nativeEvent.submitter?.value==='final'
+   if(final&&!window.confirm(writing?'Submit all answers? You cannot edit them afterwards.':'Publish this result? The candidate will see it immediately and it cannot be edited.'))return
+   const form=new FormData(event.currentTarget)
+   if(writing)change('answers',{answers:form.getAll('answer'),submit:final})
+   else change('review',{feedback:form.get('feedback'),score:Number(form.get('score')),publish:final})
+ }
+ return <article className="card">
+   <span className="pill">{state}</span><h2>{row.title}</h2>
+   <p>{candidate?'Evaluator · '+row.evaluator:row.email}</p>
+   <p>Opens {date(row.opens)} · Due {date(row.due)}</p>
+   {candidate&&state==='Ready'&&<><p>Write your answers and save drafts as you go. Only submitted answers are shared with your evaluator.</p>
+     <button className="primary" onClick={()=>change('start',{})}>Start assessment</button></>}
+   {state==='Closed'&&<p>The submission window has closed.</p>}
+   {candidate&&row.status==='submitted'&&<p>Submitted {date(row.submitted)}. Your evaluator has yet to publish feedback.</p>}
+   {row.status==='published'&&<section className="notice"><h2>Score · {row.review.score}/100</h2>
+     <p className="response">{row.review.feedback}</p><small>Published {date(row.published)}</small></section>}
+   <form onSubmit={submit}>
+     {row.questions?.map((question,i)=><section key={i}>
+       <h3>{i+1}. {question}</h3>
+       {showEditor?<label>Answer {i+1}<textarea readOnly={!writing} rows="5" name="answer" maxLength="10000" defaultValue={row.answers?.[i]||''}/></label>:
+        <p className="response">{row.answers?.[i]||'No submitted answer yet.'}</p>}
+     </section>)}
+     {writing&&<p>{row.saved?'Last saved '+date(row.saved):'Save a draft before leaving. Drafts are not submitted automatically.'}</p>}
+     {reviewing&&<>
+       <h2>Evaluate submission</h2>
+       <label>Score out of 100<input type="number" min="0" max="100" name="score" required defaultValue={row.review?.score}/></label>
+       <label>Feedback<textarea name="feedback" required maxLength="5000" rows="5" defaultValue={row.review?.feedback}/></label>
+       <p>Only published feedback is visible to the candidate.</p>
+     </>}
+     {(writing||reviewing)&&<div className="row">
+       <button value="draft">Save draft</button>
+       <button value="final" className="primary">{writing?'Submit answers':'Publish feedback'}</button>
+     </div>}
+   </form>
+ </article>
+}
+
+export default function Assignments({candidate,dirty,onDirty}){
+ const [rows,setRows]=useState([])
+ const [offset,setOffset]=useState(0)
+ const [item,setItem]=useState(null)
+ const [busy,setBusy]=useState(true)
+ const [error,setError]=useState('')
+ const [message,setMessage]=useState('')
+ const [now,setNow]=useState(()=>Date.now()/1000)
+ useEffect(()=>{
+   const timer=setInterval(()=>setNow(Date.now()/1000),1000)
+   return ()=>clearInterval(timer)
+ },[])
+ useEffect(()=>{
+   let live=true
+   request('?offset=0').then(data=>{if(live)setRows(data)})
+    .catch(ex=>{if(live)setError(ex.message)}).finally(()=>{if(live)setBusy(false)})
+   return ()=>{live=false}
+ },[])
+ async function run(task){
+   setBusy(true)
+   setError('')
+   setMessage('')
+   try{await task();onDirty(false)}
+   catch(ex){setError(ex.message)}
+   finally{setBusy(false)}
+ }
+ async function list(page){
+   setRows(await request('?offset='+page))
+   setOffset(page)
+   setItem(null)
+ }
+ function back(){
+   if(!dirty||window.confirm('Discard unsaved changes?'))run(()=>list(offset))
+ }
+ function change(action,data){
+   run(async()=>{
+     const result=await request('/'+item.id+'/'+action,action==='start'?'POST':'PUT',{...data,revision:item.revision})
+     setItem(result)
+     setMessage(data.publish?'Feedback published.':data.submit?'Answers submitted.':action==='start'?'':'Draft saved.')
+   })
+ }
+ function create(data){
+   run(async()=>{
+     const result=await request('','POST',data)
+     setItem(null)
+     setRows([])
+     onDirty(false)
+     setMessage('Assigned to '+result.count+' candidate(s).')
+     await list(0)
+   })
+ }
+ return <section className="assessments">
+   <div className="between"><h1>Assessments</h1><div className="row">
+     {item?<button disabled={busy} onClick={back}>Back to list</button>:<>
+       <button disabled={busy} onClick={back}>Refresh</button>
+       {!candidate&&<button disabled={busy} className="primary" onClick={()=>{setMessage('');setError('');setItem('new')}}>New assessment</button>}
+     </>}
+   </div></div>
+   {!item&&<p>{candidate?'Open an invitation, resume a draft or view your results.':'Assign written questions and review each candidate’s submission.'}</p>}
+   <fieldset disabled={busy} onChange={()=>onDirty(true)}>
+     {item==='new'?<CreateAssignment save={create}/>:item?
+       <Attempt key={item.id+':'+item.revision} row={item} candidate={candidate} now={now} change={change}/>:
+       <>
+         {!busy&&!error&&!rows.length&&<div className="card">{offset?'No more assessments.':candidate?'No invitations yet. Ask your evaluator to assign an assessment to your registered email.':'Create your first assessment to invite candidates.'}</div>}
+         {rows.map(row=><article key={row.id} className="card between">
+           <div><span className="pill">{stage(row,now)}</span><h2>{row.title}</h2>
+           <p>{candidate?row.evaluator:row.email} · Due {date(row.due)}</p></div>
+           <button onClick={()=>run(async()=>setItem(await request('/'+row.id)))}>Open</button>
+         </article>)}
+         {(offset>0||rows.length===25)&&<div className="row">
+           <button disabled={!offset} onClick={()=>run(()=>list(offset-25))}>Previous</button>
+           <button disabled={rows.length!==25} onClick={()=>run(()=>list(offset+25))}>Next</button>
+         </div>}
+       </>}
+   </fieldset>
+   {error&&<p role="alert">{error}</p>}
+   <p role="status">{busy?'Working…':message}</p>
+ </section>
+}
