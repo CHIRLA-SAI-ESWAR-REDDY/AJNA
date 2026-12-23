@@ -32,7 +32,7 @@ export function liveCapture(id, video, getTicket, receive, status, useCamera = t
       if (ended) return;
       if (!ticket) return stop('Cannot authorize stream. Check login and session access.');
       const socket = new WebSocket('ws://localhost:8000' + endpoint +
-        '?' + new URLSearchParams({ ticket }));
+        (endpoint.includes('?')?'&':'?') + new URLSearchParams({ ticket }));
       ws = socket;
       timeout = setTimeout(() => socket.close(), 60000);
       socket.onmessage = event => {

@@ -11,6 +11,7 @@ from pydantic import Field
 from pymongo import ReturnDocument
 
 from ...core.auth.security import create_ws_ticket, consume_ws_ticket
+from ...core.vision.live import CameraReview
 from ...database import get_database
 from ...models.user import User, UserRole
 from ...repositories.user_repo import user_repo
@@ -24,6 +25,7 @@ log = logging.getLogger(__name__)
 
 class Consent(Revision):
     consent: bool
+    continuity: bool = False
     position: int = Field(ge=0, le=19)
 
 
@@ -48,7 +50,7 @@ async def ticket(uid: str, body: Consent, user: User = candidate):
     row = await collection().find_one_and_update(query, {"$set": {"consented": now}})
     if not row:
         raise HTTPException(409, "Question closed or unavailable.")
-    key = f"live:{uid}:{body.position}"
+    key = f"live:{uid}:{body.position}:{int(body.continuity)}"
     return {"ticket": create_ws_ticket(user.id, key, "candidate", user.auth_session)}
 
 
@@ -63,6 +65,17 @@ class AnswerStream(StreamSession):
         self.seq = 0
         self.consented = row["consented"]
 
+    def load(self):
+        super().load()
+        self.camera = CameraReview(self.detector, self.continuity)
+
+    async def video(self, data, stamp):
+        signals = await asyncio.to_thread(self.camera.observe, data, time.time()-self.started)
+        self.counts["frames"] += 1
+        self.counts["no_face"] += int(signals["face_count"] == 0)
+        self.counts["multiple"] += int(signals["face_count"] > 1)
+        await self.emit("telemetry_update", signals, modality="vision", timestamp=stamp)
+
     async def save(self):
         if self.audio:
             await get_database().interview_audio.replace_one(
@@ -70,7 +83,7 @@ class AnswerStream(StreamSession):
                 {"run": self.key, "seq": self.seq, "pcm": bytes(self.audio)}, upsert=True)
             self.seq += 1
             self.audio.clear()
-        record = dict(question=self.query["position"], started=self.started, consented=self.consented,
+        record = dict(vision=self.camera.summary(), question=self.query["position"], started=self.started, consented=self.consented,
                       closed=self.finished, counts=self.counts.copy(), segments=self.segments,
                       asr=self.speech.transcriber.model is not None, chunks=self.seq)
         result = await collection().update_one(self.query, {"$set": {"runs."+self.key: record}})
@@ -95,8 +108,8 @@ async def authorized(data):
 
 
 @router.websocket("/ws/interview/{uid}/{pos}")
-async def capture(socket: WebSocket, uid: str, pos: int, ticket: str):
-    data = consume_ws_ticket(ticket, f"live:{uid}:{pos}")
+async def capture(socket: WebSocket, uid: str, pos: int, ticket: str, continuity: bool = False):
+    data = consume_ws_ticket(ticket, f"live:{uid}:{pos}:{int(continuity)}")
     user = await authorized(data) if data else None
     if (not user or uid in active or socket.headers.get("origin") not in
             (None, "http://localhost:5173", "http://127.0.0.1:5173")):
@@ -112,6 +125,7 @@ async def capture(socket: WebSocket, uid: str, pos: int, ticket: str):
             return
         await socket.accept()
         stream = AnswerStream(uid, socket, query, row)
+        stream.continuity = continuity
         await asyncio.to_thread(stream.load)
         now = time.time()
         until = row.get("until") or min(row["due"], now+row["seconds"])
@@ -157,6 +171,8 @@ async def capture(socket: WebSocket, uid: str, pos: int, ticket: str):
 
         finally:
             active.discard(uid)
+            if stream and hasattr(stream, "camera"):
+                stream.camera.close()
 
 
 @router.post("/api/assignments/{uid}/advance")

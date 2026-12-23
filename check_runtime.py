@@ -12,6 +12,13 @@ def check():
     if "/health" not in app.openapi()["paths"]: raise RuntimeError("Missing health endpoint")
     if cv2.CascadeClassifier(cv2.data.haarcascades + "haarcascade_frontalface_default.xml").empty():
         raise RuntimeError("OpenCV face detector unavailable")
+    from eval_engine.core.vision.live import load_mesh
+    mesh = load_mesh()
+    if mesh is None:
+        print("Vision: OpenCV only. Full pose and iris tracking need MediaPipe and face_landmarker.task.")
+    else:
+        mesh.close()
+        print("Vision: MediaPipe Face Landmarker loaded offline.")
     web = root / "web"
     assets = re.findall(r'(?:href|src)="([^"]+)"', (web/"index.html").read_text(encoding="utf8"))
     if not any(path.endswith(".js") for path in assets):

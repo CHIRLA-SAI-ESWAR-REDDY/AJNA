@@ -51,15 +51,16 @@ Static imports from the API and React entry points include conditional imports. 
 | backend/src/eval_engine/core/speech/disfluency_detector.py | Found | — |
 | backend/src/eval_engine/core/speech/rate_analyzer.py | Found | — |
 | backend/src/eval_engine/core/speech/speech_engine.py | Found | — |
-| backend/src/eval_engine/core/vision/__init__.py | Untraced | — |
-| backend/src/eval_engine/core/vision/adaptive_sampler.py | Untraced | — |
-| backend/src/eval_engine/core/vision/expression_dynamics.py | Untraced | — |
-| backend/src/eval_engine/core/vision/face_detector.py | Untraced | sample, fallback, model |
-| backend/src/eval_engine/core/vision/face_tracker.py | Untraced | — |
-| backend/src/eval_engine/core/vision/gaze_estimator.py | Untraced | — |
-| backend/src/eval_engine/core/vision/head_pose.py | Untraced | — |
-| backend/src/eval_engine/core/vision/temporal_features.py | Untraced | — |
-| backend/src/eval_engine/core/vision/vision_engine.py | Untraced | fallback |
+| backend/src/eval_engine/core/vision/__init__.py | Found | — |
+| backend/src/eval_engine/core/vision/adaptive_sampler.py | Found | — |
+| backend/src/eval_engine/core/vision/expression_dynamics.py | Found | — |
+| backend/src/eval_engine/core/vision/face_detector.py | Found | sample, fallback, model |
+| backend/src/eval_engine/core/vision/face_tracker.py | Found | — |
+| backend/src/eval_engine/core/vision/gaze_estimator.py | Found | — |
+| backend/src/eval_engine/core/vision/head_pose.py | Found | — |
+| backend/src/eval_engine/core/vision/live.py | Found | model |
+| backend/src/eval_engine/core/vision/temporal_features.py | Found | — |
+| backend/src/eval_engine/core/vision/vision_engine.py | Found | fallback |
 | backend/src/eval_engine/database/__init__.py | Found | — |
 | backend/src/eval_engine/database/collections.py | Found | — |
 | backend/src/eval_engine/database/connection.py | Found | — |
@@ -116,6 +117,7 @@ Static imports from the API and React entry points include conditional imports. 
 | frontend/src/components/StateEstimationInstrument.jsx | Untraced | — |
 | frontend/src/components/TemporalTimeline.jsx | Untraced | — |
 | frontend/src/components/TitleBar.jsx | Found | — |
+| frontend/src/components/VisionReview.jsx | Found | — |
 | frontend/src/components/WorkspaceHeader.jsx | Untraced | preview |
 | frontend/src/hooks/useMediaCapture.js | Untraced | sample, fallback |
 | frontend/src/index.css | Found | — |

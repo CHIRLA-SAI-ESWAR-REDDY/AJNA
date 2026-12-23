@@ -153,9 +153,9 @@ def test_live_capture(api):
     frame = cv2.imencode(".jpg",np.zeros((120,160,3),dtype=np.uint8))[1].tobytes()
     audio = np.array([1200,-1200]*4000,dtype="<i2").tobytes()
     for pos in [0,0,1]:
-        consent.update(position=pos, revision=pos+1)
+        consent.update(position=pos, revision=pos+1, continuity=bool(pos))
         ticket = api("amy","POST",path+"/ticket",consent).json()["ticket"]
-        with api.socket(f"/ws/interview/{uid}/{pos}?ticket={ticket}") as ws:
+        with api.socket(f"/ws/interview/{uid}/{pos}?continuity={pos}&ticket={ticket}") as ws:
             ready = ws.receive_json()
             assert ready["type"] == "auth_verified"
             assert ready["question"] == body["questions"][pos]
@@ -174,6 +174,8 @@ def test_live_capture(api):
         row = api("amy","POST",path+"/advance",{"revision":pos+1}).json()
     assert row["status"] == "submitted" and len(row["runs"]) == 3
     for key, run in row["runs"].items():
+        assert run["vision"]["continuity"] == bool(run["question"])
+        assert "events" in run["vision"]
         assert run["closed"] and run["counts"]["frames"] == 1
         url = path+"/audio/"+key
         assert api("jay","GET",url).status_code == 404

@@ -68,3 +68,14 @@ test('candidate preflight and submitted audio controls are distinct',()=>{
  assert.doesNotMatch(html,/Load audio/)
  assert.match(renderToStaticMarkup(<Evidence row={row} index={0}/>),/Load audio/)
 })
+
+import VisionReview from '../src/components/VisionReview'
+test('vision timeline distinguishes missing data and consent',()=>{
+ const vision={engine:'OpenCV',tracks:2,events:[{start:12,end:15,label:'Low light'}],
+   ranges:{roll:[-3,5]},measured:{eyes:2,pose:0,iris:0,compared:0},continuity:false}
+ const html=renderToStaticMarkup(<VisionReview vision={vision}/>)
+ assert.match(html,/Low light/)
+ assert.match(html,/00:12/)
+ assert.match(html,/Iris position unavailable/)
+ assert.doesNotMatch(html,/comparison enabled/)
+})
