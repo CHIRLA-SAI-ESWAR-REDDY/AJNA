@@ -1,6 +1,7 @@
 import {useEffect,useRef,useState} from 'react'
 import {staffFetch} from '../stores/authStore'
 import {liveCapture} from '../services/liveCapture'
+import VisionReview from './VisionReview'
 import {clock} from '../services/workspace'
 
 function Playback({id,code}){
@@ -23,6 +24,7 @@ export function Evidence({row,index,candidate}){
  return runs.map(([code,run])=><div key={code} className="notice">
    <strong>{run.closed?'Saved':'Interrupted'} · {(run.counts.samples/16000).toFixed(1)} s audio · {run.counts.frames} frames</strong>
    <p>No face detected in {run.counts.no_face} frames. Multiple faces in {run.counts.multiple}. Check lighting and framing before interpreting these counts.</p>
+   {run.vision&&<VisionReview vision={run.vision}/>}
    <p>{run.segments.map(s=>s.text).join(' ')||(run.asr?'No text recognized.':'Transcription unavailable.')}</p>
    {!candidate&&run.chunks>0&&<Playback id={row.id} code={code}/>}
  </div>)
@@ -37,7 +39,8 @@ export default function Interview({row,now,request,setItem,onCapture}){
  const [checked,setChecked]=useState(false)
  const [question,setQuestion]=useState(row.questions[row.position])
  const [until,setUntil]=useState(row.until)
- const [faces,setFaces]=useState(null)
+ const [camera,setCamera]=useState(null)
+ const [continuity,setContinuity]=useState(false)
  const [text,setText]=useState('')
  const remaining=Math.max(0,Math.ceil((until||row.due)-now))
  const locked=phase!=='idle'
@@ -99,16 +102,16 @@ export default function Interview({row,now,request,setItem,onCapture}){
  function start(){
    release()
    setText('')
-   setFaces(null)
+   setCamera(null)
    state('connecting')
    setStatus('Preparing the interview…')
    const ticket=async()=> (await request('/'+row.id+'/ticket','POST',{
-     revision:row.revision,position:pos,consent
+     revision:row.revision,position:pos,consent,continuity
    })).ticket
    stop.current=liveCapture(row.id,video.current,ticket,msg=>{
      if(msg.type==='auth_verified'){setQuestion(msg.question);setUntil(msg.until);state('streaming')}
      if(msg.type==='telemetry_update'){
-       if(msg.payload.face_count!==undefined)setFaces(msg.payload.face_count)
+       if(msg.payload.face_count!==undefined)setCamera(msg.payload)
        if(msg.payload.rms_energy!==undefined)setMeter(Math.min(255,msg.payload.rms_energy*1000))
      }
      if(msg.type==='transcription')setText(previous=>previous+' '+msg.payload.text)
@@ -117,7 +120,7 @@ export default function Interview({row,now,request,setItem,onCapture}){
      setStatus(message)
      if(message.startsWith('Reconnecting'))state('connecting')
      else if(!message.startsWith('Streaming')&&!message.startsWith('Authenticating'))reload(message)
-   },true,'/ws/interview/'+row.id+'/'+pos)
+   },true,'/ws/interview/'+row.id+'/'+pos+'?continuity='+Number(continuity))
  }
  async function advance(){
    if(!window.confirm('Finish this question permanently? You cannot return to it.'))return
@@ -138,10 +141,12 @@ export default function Interview({row,now,request,setItem,onCapture}){
    <div className="between"><span className="pill">Question {pos+1} of {row.total}</span>
    <strong>{until?clock(remaining)+' remaining':row.seconds+' seconds per answer'}</strong></div>
    <h2>{question||'Your question appears when streaming begins.'}</h2>
-   <p>Camera frames are analyzed for face counts and discarded. Audio recordings, available transcripts and counts are saved locally, including interrupted attempts. Your evaluator and administrators can review them after submission.</p>
+   <p>Camera frames are analyzed for lighting, faces, head movement and available eye landmarks and discarded. Audio recordings, available transcripts and counts are saved locally, including interrupted attempts. Your evaluator and administrators can review them after submission.</p>
    <p>The timer starts when streaming begins and continues during reconnects. The assessment deadline takes priority.</p>
    <video ref={video} muted playsInline hidden={!locked} style={{width:'100%',maxWidth:480,borderRadius:12}}/>
-   {locked&&<p>Microphone <meter value={meter} max="255"/> {faces!==null&&' · Faces detected '+faces}</p>}
+   {locked&&<p>Microphone <meter value={meter} max="255"/> {camera!==null&&' · Faces detected '+camera.face_count}</p>}
+   {camera&&locked&&<p role="status">{camera.state} {camera.roll!==undefined&&' / Head tilt '+camera.roll+' degrees'} {camera.iris!==undefined&&' / Iris position '+camera.iris}</p>}
+   {phase==='preview'&&<label><input type="checkbox" style={{display:'inline',width:'auto',minHeight:0}} checked={continuity} onChange={e=>setContinuity(e.target.checked)}/> Optional: compare my appearance within this recording. The reference stays in memory. Only observations are saved.</label>}
    {phase==='preview'&&<label><input style={{display:'inline',width:'auto',minHeight:0}} type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)}/> I consent to camera analysis, audio recording and evaluator review.</label>}
    <div className="row">
      {!locked&&remaining>0&&<button onClick={check}>Check camera and microphone</button>}
