@@ -8,15 +8,39 @@ import wave
 
 os.environ["HF_HUB_OFFLINE"] = "1"
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"backend/src"))
-from eval_engine.core.speech.review import transcribe, compare
 
 
-def evaluate(manifest):
+def validate_split(items, base):
+    """Check supplied train and test inventories before any model call."""
+    import hashlib
+    speakers = {"train": set(), "test": set()}
+    seen = set()
+    for item in items:
+        split = item["split"]
+        speaker = item["speaker"].strip()
+        if split not in speakers or not speaker:
+            raise ValueError("Expected a train/test split and pseudonymous speaker ID")
+        speakers[split].add(speaker)
+        with wave.open(str(base / item["audio"])) as audio:
+            digest = hashlib.sha256(audio.readframes(audio.getnframes())).digest()
+        if digest in seen:
+            raise ValueError("Duplicate audio in inventory")
+        seen.add(digest)
+        if split == "test" and (item.get("consent") is not True or not item["reference"].strip()):
+            raise ValueError("Test clips need consent and a reference")
+    if not all(speakers.values()) or speakers["train"] & speakers["test"]:
+        raise ValueError("Provide disjoint training and test speakers")
+
+
+def evaluate(manifest, held_out=False):
+    from eval_engine.core.speech.review import transcribe, compare
     groups = {}
-    for line_number,line in enumerate(manifest.read_text(encoding="utf-8-sig").splitlines(),1):
-        if not line.strip():
+    items = [json.loads(line) for line in manifest.read_text(encoding="utf-8-sig").splitlines() if line.strip()]
+    if held_out:
+        validate_split(items, manifest.parent)
+    for line_number,item in enumerate(items,1):
+        if held_out and item["split"] != "test":
             continue
-        item = json.loads(line)
         language = item["language"]
         if language not in {"auto","en","hi","te","mixed"}:
             raise ValueError(f"Unsupported language on line {line_number}")
@@ -28,6 +52,8 @@ def evaluate(manifest):
         errors = compare(item["reference"],transcript["text"])
         stats = groups.setdefault(language, dict(clips=0,words=0,timed=0,confidence_count=0,
                                                  confidence_sum=0,wer=[0,0],cer=[0,0]))
+        if held_out:
+            stats.setdefault("speakers", set()).add(item["speaker"].strip())
         stats["clips"] += 1
         for name in ("wer","cer"):
             stats[name][0] += errors[name]["edits"]
@@ -40,6 +66,8 @@ def evaluate(manifest):
                     stats["confidence_count"] += 1
                     stats["confidence_sum"] += word["confidence"]
     for stats in groups.values():
+        if held_out:
+            stats["speakers"] = len(stats["speakers"])
         for name in ("wer","cer"):
             edits,units = stats[name]
             stats[name] = round(100*edits/units,2)
@@ -54,4 +82,6 @@ def evaluate(manifest):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("manifest",type=Path)
-    print(json.dumps(evaluate(parser.parse_args().manifest),indent=2))
+    parser.add_argument("--held-out",action="store_true")
+    args = parser.parse_args()
+    print(json.dumps(evaluate(args.manifest, args.held_out),indent=2))

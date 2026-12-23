@@ -20,7 +20,7 @@ Baseline 0231c36 · 22 December 2026. Each row requires implementation, integrat
 | 13 Communication | Four live tasks, transcript pace, human pronunciation review and matching history implemented. Live multilingual validation pending. See docs/PHASE13.md | Native and English tasks, reading, spontaneous speech, pronunciation validation and longitudinal comparison |
 | 14 Reports | Published history, score charts, audited score corrections, CSV/JSON and browser print to PDF implemented. Interactive export verification pending. See docs/PHASE14.md | Role-specific history, charts, human overrides, publication and authorized PDF/CSV/JSON exports |
 | 15 Administration | Existing lifecycle controls, persistent coaching policy, consent events, retention preview and offline backup, deletion and restore. See docs/PHASE15.md. Live deployment rehearsal pending | User lifecycle, effective model configuration, audit, retention, consent, deletion, backup and restore |
-| 16 Validation | Component, handler, role navigation and screen rendering tests | Browser workflows, load, outage recovery, data isolation, held-out ML benchmarks and subgroup review |
+| 16 Validation | Browser, concurrency, outage and split checks added. Integration execution and representative benchmarks pending. See docs/PHASE16.md | Browser workflows, load, outage recovery, data isolation, held-out ML benchmarks and subgroup review |
 | 17 Release | Local launcher and existing web build | Clean build, Docker, CI, HTTPS/WSS, Electron installer, hosting and rollback rehearsal |
 | 18 Delivery | Setup notes and inventory | Verified guides, API/schema diagrams, model cards, licenses, evaluation evidence and versioned release |
 

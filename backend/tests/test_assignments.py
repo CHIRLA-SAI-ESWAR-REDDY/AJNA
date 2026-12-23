@@ -54,6 +54,9 @@ def api(tmp_path_factory):
 
     app = FastAPI(lifespan=lifespan)
     from eval_engine.api.routes import admin
+    from eval_engine.main import database_unavailable
+    from pymongo.errors import ConnectionFailure
+    app.add_exception_handler(ConnectionFailure, database_unavailable)
     app.include_router(admin.router)
     app.include_router(auth.router)
     app.include_router(assignments.router)
@@ -69,6 +72,7 @@ def api(tmp_path_factory):
                 return client.request(method, "/api/assignments"+path, headers=headers[name], json=data)
             call.admin = lambda name, path, body=None: client.request(
                 "GET" if body is None else "POST", "/api/admin/"+path, headers=headers[name], json=body)
+            call.http = client.request
             call.port = port
             call.portal = client.portal
             call.socket = client.websocket_connect
