@@ -19,6 +19,16 @@ def check():
     else:
         mesh.close()
         print("Vision: MediaPipe Face Landmarker loaded offline.")
+    import os
+    from importlib.util import find_spec
+    from eval_engine.core.audio.recording import intervals
+    import numpy as np
+    detector, _ = intervals(np.zeros(16000, dtype=np.float32))
+    print("Audio activity detector:", detector)
+    print("openSMILE:", "installed" if find_spec("opensmile") else "unavailable")
+    config = os.environ.get("AJNA_DIARIZATION_CONFIG")
+    print("Speaker model:", "configured (not tested)" if config and Path(config).is_file()
+          and find_spec("pyannote") else "unavailable")
     web = root / "web"
     assets = re.findall(r'(?:href|src)="([^"]+)"', (web/"index.html").read_text(encoding="utf8"))
     if not any(path.endswith(".js") for path in assets):

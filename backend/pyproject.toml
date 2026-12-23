@@ -21,6 +21,8 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+acoustics = ["opensmile>=2.5"]
+diarization = ["pyannote.audio>=3.1"]
 vision = ["mediapipe>=0.10.14"]
 capture = ["faster-whisper", "sentence-transformers", "torch"]
 models = ["librosa", "mediapipe", "faster-whisper", "sentence-transformers", "torch"]

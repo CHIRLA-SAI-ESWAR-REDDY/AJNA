@@ -79,3 +79,20 @@ test('vision timeline distinguishes missing data and consent',()=>{
  assert.match(html,/Iris position unavailable/)
  assert.doesNotMatch(html,/comparison enabled/)
 })
+
+import {Measurements} from '../src/components/AudioReview'
+test('audio measurements label unknowns and give seek targets for pauses',()=>{
+ const data={duration:10,active_seconds:8,inactive_seconds:2,detector:'Silero',pause_count:1,
+   pauses:[[2,3.25]],pause_seconds:1.25,pitch_hz:200,periodic_frames:2}
+ const html=renderToStaticMarkup(<Measurements data={data}/>)
+ assert.match(html,/200 Hz/)
+ assert.match(html,/1.25 s/)
+ assert.match(html,/No recognized words/)
+ assert.match(html,/overlap estimates unavailable/)
+ assert.doesNotMatch(html,/NaN|undefined/)
+})
+test('review controls only appear for staff with saved audio',()=>{
+ const row={runs:{key:{question:0,closed:true,counts:{samples:16000,frames:1,no_face:0,multiple:0},chunks:1,segments:[]}}}
+ assert.match(renderToStaticMarkup(<Evidence row={row} index={0}/>),/Analyze audio/)
+ assert.doesNotMatch(renderToStaticMarkup(<Evidence row={row} index={0} candidate/>),/Analyze audio/)
+})
