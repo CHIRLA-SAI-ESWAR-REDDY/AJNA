@@ -288,3 +288,39 @@ def test_local_whisper_recording(api):
     assert report.status_code == 200, report.text
     assert report.json()["answer"] == data["text"]
     assert "errors" not in api("pat","POST",url,{"language":"en"}).json()
+
+
+def test_timed_exam(api, monkeypatch):
+    question = dict(prompt="Choose two", options=["1", "2"], correct="2")
+    assert api("amy", "GET", "/bank").status_code == 403
+    assert api("sam", "POST", "/bank", dict(question, correct="3")).status_code == 422
+    ids = [api("sam", "POST", "/bank", q).json()["id"]
+           for q in [question, dict(prompt="Explain your answer")]]
+    exam = dict(schedule("Numbers"), mode="exam", questions=[], bank_ids=ids, minutes=1)
+    assert api("jay", "POST", "", exam).status_code == 422
+    group = api("sam", "POST", "", exam).json()["assessment_id"]
+    row = next(r for r in api("amy").json() if r["assessment_id"] == group)
+    path = "/" + row["id"]
+    assert "keys" not in row and "options" not in api("amy", "GET", path).json()
+    active = api("amy", "POST", path+"/start", dict(revision=0)).json()
+    assert active["due"] == active["started"] + 60
+    assert "keys" not in active and active["options"] == [["1", "2"], []]
+    assert api("amy", "POST", path+"/events", dict(kind="hidden")).is_success
+    draft = dict(revision=1, answers=["3", "Explanation"])
+    assert api("amy", "PUT", path+"/answers", draft).status_code == 422
+    draft["answers"][0] = "2"
+    assert api("amy", "PUT", path+"/answers", draft).is_success
+    assert "answers" not in api("sam", "GET", path).json()
+    monkeypatch.setattr(assignments, "time", SimpleNamespace(time=lambda: active["due"]))
+    assert api("amy", "PUT", path+"/answers", dict(draft, revision=2)).status_code == 409
+    result = api("sam", "GET", path).json()
+    assert result["automatic"] and result["answers"] == draft["answers"]
+    assert result["keys"] == ["2", None] and result["revision"] == 3
+    event = path+"/events/"+result["events"][0]["id"]
+    reason = dict(reason="Interrupted")
+    assert api("jay", "PUT", event, reason).status_code == 409
+    assert api("sam", "PUT", event, reason).is_success
+    assert api("sam", "PUT", event, reason).status_code == 409
+    assert api("sam", "PUT", path+"/review", dict(revision=3, score=90, feedback="Good", publish=True)).is_success
+    report = api("amy", "GET", path).json()
+    assert report["review"]["score"] == 90 and "events" not in report and "keys" not in report

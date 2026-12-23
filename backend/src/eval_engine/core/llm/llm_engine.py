@@ -37,6 +37,8 @@ def validate(raw, evidence, language):
     except ValidationError as exc:
         raise InvalidDraft from exc
     script = {"English":r"[A-Za-z]", "Telugu":r"[\u0c00-\u0c7f]", "Hindi":r"[\u0900-\u097f]"}[language]
+    if not evidence or any(not item.get("text") for item in evidence):
+        raise InvalidDraft
     sources = {item["id"]:item["text"] for item in evidence}
     for item in draft.strengths+draft.improvements+draft.follow_ups:
         if (item.quote not in sources.get(item.evidence_id,"") or not any(c.isalnum() for c in item.quote)

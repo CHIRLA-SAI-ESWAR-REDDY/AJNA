@@ -30,8 +30,12 @@ def test_login_requires_real_storage():
         client.close()
 
 def test_llm_does_not_invent_observations():
-    from eval_engine.core.llm import LLMEngine
-    for evidence in ([], [{"id": "example"}]):
-        result = LLMEngine().generate_feedback("sample", evidence)
-        assert result["status"] == "unavailable"
-        assert not {"executive_summary", "trait_evaluations", "evidence_ids"} & result.keys()
+    import json
+    import pytest
+    from eval_engine.core.llm.llm_engine import InvalidDraft, validate
+
+    claim = dict(evidence_id="example", quote="FIFO", text="Explains FIFO.")
+    raw = json.dumps(dict(strengths=[], improvements=[], follow_ups=[claim]))
+    for evidence in ([], [{"id": "example"}], [{"id": "example", "text": "Unrelated"}]):
+        with pytest.raises(InvalidDraft):
+            validate(raw, evidence, "English")
