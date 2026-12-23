@@ -70,6 +70,10 @@ def scope(user):
 
 def view(doc, user):
     row = dict(doc)
+    if user.role == UserRole.CANDIDATE:
+        row.pop("corrections", None)
+        if "review" in row:
+            row["review"] = {k: v for k, v in row["review"].items() if k != "reviewer"}
     if row.get("mode") == "exam":
         row["server_time"] = time.time()
         if user.role == UserRole.CANDIDATE:
@@ -177,7 +181,7 @@ async def assign(body: Schedule, user: User = staff):
 @router.get("")
 async def inbox(offset: int = Query(0, ge=0), user: User = Depends(get_current_user)):
     await expire_exams()
-    cursor = collection().find(scope(user), {"_id": 0, "keys": 0, "options": 0, "events": 0, "questions": 0, "answers": 0, "review": 0, "runs": 0})
+    cursor = collection().find(scope(user), {"_id": 0, "keys": 0, "options": 0, "events": 0, "corrections": 0, "questions": 0, "answers": 0, "review": 0, "runs": 0})
     return [view(row, user) async for row in cursor.sort([("created", -1), ("id", 1)]).skip(offset).limit(25)]
 
 
@@ -186,6 +190,55 @@ async def lookup(uid, user):
     if not doc:
         raise HTTPException(404, "Assignment not found.")
     return doc
+
+
+@router.get("/reports/history")
+async def history(response: Response, offset: int = Query(0, ge=0),
+                  user: User = Depends(get_current_user)):
+    response.headers["Cache-Control"] = "no-store"
+    query = {**scope(user), "status": "published"}
+    fields = {"_id": 0, "id": 1, "title": 1, "mode": 1, "native_language": 1,
+              "published": 1, "review.score": 1, "corrected": 1}
+    fields["evaluator" if user.role == UserRole.CANDIDATE else "email"] = 1
+    cursor = collection().find(query, fields).sort([("published", -1), ("id", 1)])
+    rows = await cursor.skip(offset).limit(11).to_list(11)
+    return {"rows": rows[:10], "more": len(rows) > 10}
+
+
+@router.get("/{uid}/report")
+async def published_result(uid: str, response: Response, user: User = Depends(get_current_user)):
+    from .interview_report import public_report
+    response.headers["Cache-Control"] = "no-store"
+    row = await lookup(uid, user)
+    if row["status"] != "published":
+        raise HTTPException(404, "No published result.")
+    return dict(public_report(row), mode="communication" if row.get("native_language") else row["mode"],
+                corrected=row.get("corrected"), evaluator=row["evaluator"], candidate=row["email"])
+
+
+class Correction(Revision):
+    score: int = Field(ge=0, le=100, strict=True)
+    reason: Prompt
+
+
+@router.put("/{uid}/correction")
+async def correct_score(uid: str, body: Correction, user: User = staff):
+    row = await lookup(uid, user)
+    if row["status"] != "published" or row["revision"] != body.revision:
+        raise HTTPException(409, "Reopen the latest published report.")
+    previous = row["review"]["score"]
+    if body.score == previous:
+        raise HTTPException(422, "Enter a different score.")
+    now = time.time()
+    entry = dict(previous=previous, score=body.score, reason=body.reason, by=user.id, at=now)
+    updated = await collection().find_one_and_update(
+        {"id": uid, **scope(user), "revision": body.revision, "status": "published"},
+        {"$set": {"review.score": body.score, "corrected": now},
+         "$inc": {"revision": 1}, "$push": {"corrections": entry}},
+        return_document=ReturnDocument.AFTER)
+    if not updated:
+        raise HTTPException(409, "Score changed. Reopen the report.")
+    return view(updated, user)
 
 
 @router.get("/{uid}")

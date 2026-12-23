@@ -1,3 +1,4 @@
+import {History,ReportTools} from './Reports'
 import {Communication,SpeechTasks,taskLabel} from './Communication'
 import {Bank,Exam,Timeline} from './Exam'
 import {useEffect,useState} from 'react'
@@ -88,7 +89,7 @@ export function Attempt({row,candidate,now,change,markDirty}){
        return
      }
    }
-   if(final&&!window.confirm(writing?'Submit all answers? You cannot edit them afterwards.':'Publish this result? The candidate will see it immediately and it cannot be edited.'))return
+   if(final&&!window.confirm(writing?'Submit all answers? You cannot edit them afterwards.':'Publish this result? The candidate will see it immediately and only audited score corrections are allowed.'))return
    if(writing)change('answers',{answers:form.getAll('answer'),submit:final})
    else change('review',{items,feedback:form.get('feedback'),score:Number(form.get('score')),publish:final})
  }
@@ -102,6 +103,7 @@ export function Attempt({row,candidate,now,change,markDirty}){
    {candidate&&row.status==='submitted'&&<p>Submitted {date(row.submitted)}. Your evaluator has yet to publish feedback.</p>}
    {row.status==='published'&&<section className="notice"><h2>Score · {row.review.score}/100</h2>
      <p className="response">{row.review.feedback}</p><small>Published {date(row.published)}</small></section>}
+   {row.status==='published'&&<ReportTools {...{row,candidate,request,change}}/>}
    {exam&&row.automatic&&<p>Time expired. Saved answers were submitted automatically.</p>}
    {exam&&!candidate&&['submitted','published'].includes(row.status)&&<Timeline row={row} request={request}/>}
    {row.native_language&&(row.status==='published'||reviewing)&&<Communication row={row} request={request} candidate={candidate}/>}
@@ -135,6 +137,7 @@ export function Attempt({row,candidate,now,change,markDirty}){
 }
 
 export default function Assignments({candidate,dirty,onDirty,onCapture}){
+ const [history,setHistory]=useState(false)
  const [capturing,setCapturing]=useState(false)
  const [rows,setRows]=useState([])
  const [offset,setOffset]=useState(0)
@@ -173,7 +176,7 @@ export default function Assignments({candidate,dirty,onDirty,onCapture}){
    run(async()=>{
      const result=await request('/'+item.id+'/'+action,action==='start'?'POST':'PUT',{...data,revision:item.revision})
      setItem(result)
-     setMessage(data.publish?'Feedback published.':data.submit?'Answers submitted.':action==='start'?'':'Draft saved.')
+     setMessage(action==='correction'?'Corrected score published.':data.publish?'Feedback published.':data.submit?'Answers submitted.':action==='start'?'':'Draft saved.')
    })
  }
  function create(data){
@@ -189,13 +192,14 @@ export default function Assignments({candidate,dirty,onDirty,onCapture}){
  return <section className="assessments">
    <div className="between"><h1>Assessments</h1><div className="row">
      {item?<button disabled={busy||capturing} onClick={back}>Back to list</button>:<>
-       <button disabled={busy} onClick={back}>Refresh</button>
+       <button disabled={busy} onClick={()=>{setError('');setMessage('');setHistory(!history)}}>{history?'All assessments':'Reports'}</button>
+       {!history&&<button disabled={busy} onClick={back}>Refresh</button>}
        {!candidate&&<button disabled={busy} className="primary" onClick={()=>{setMessage('');setError('');setItem('new')}}>New assessment</button>}
      </>}
    </div></div>
-   {!item&&<p>{candidate?'Open an invitation, resume a draft or view your results.':'Assign written assessments, exams or live interviews and review each candidate’s submission.'}</p>}
+   {!item&&!history&&<p>{candidate?'Open an invitation, resume a draft or view your results.':'Assign written assessments, exams or live interviews and review each candidate’s submission.'}</p>}
    <fieldset disabled={busy} onChange={()=>onDirty(true)}>
-     {item==='new'?<CreateAssignment save={create}/>:item?
+     {!item&&history?<History request={request} open={id=>run(async()=>setItem(await request('/'+id)))}/>:item==='new'?<CreateAssignment save={create}/>:item?
        candidate&&item.mode==='exam'&&item.status==='started'?
        <Exam key={item.id} row={item} request={request} setItem={setItem} onDirty={onDirty}/>:
        candidate&&item.mode==='live'&&item.status==='started'?

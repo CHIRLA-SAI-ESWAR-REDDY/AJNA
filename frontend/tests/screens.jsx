@@ -219,3 +219,18 @@ test('Communication tasks preserve prompt order and show missing pace',()=>{
  assert.match(renderToStaticMarkup(<SpeechTasks/>),/Telugu reading/)
  assert.match(renderToStaticMarkup(<ProgressTable sessions={[{submitted:100,tasks:[{task:'Reading'}]}]}/>),/Pace unavailable/)
 })
+
+import {ScoreChart,ReportTools,reportCsv,reportText} from '../src/components/Reports'
+test('Published reports preserve CSV text and limit correction controls to staff',()=>{
+ const row={title:'=SUM(1)',published:123,submitted:100,score:0,feedback:'Good, "clear"',review:{score:0},
+   questions:[{number:1,question:'Read',feedback:'Test'}]}
+ const csv=reportCsv(row)
+ assert.ok(csv.includes("'=SUM(1)"))
+ assert.ok(csv.includes('Good, ""clear""'))
+ assert.match(reportText(row),/Score: 0\/100/)
+ assert.match(renderToStaticMarkup(<ScoreChart rows={[row]}/>),/0.0\/100/)
+ assert.match(renderToStaticMarkup(<ReportTools row={row}/>),/Publish correction/)
+ const candidate=renderToStaticMarkup(<ReportTools row={row} candidate/>)
+ assert.doesNotMatch(candidate,/Publish correction/)
+ assert.match(candidate,/Save as PDF/)
+})

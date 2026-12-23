@@ -367,3 +367,41 @@ def test_communication(api):
         assert tasks[3]["task"] == "English spontaneous speech"
         assert "one two three" not in str(sessions)
         assert api("amy","GET",path+"/interview-report").json()["questions"][0]["pronunciation"] == "Clear"
+
+
+def test_reports_and_corrections(api):
+    group = api("sam", "POST", "", schedule("Results")).json()["assessment_id"]
+    uid = next(r["id"] for r in api("amy").json() if r["assessment_id"] == group)
+    path = "/" + uid
+    report = path + "/report"
+    history = "/reports/history"
+    api("amy", "POST", path+"/start", dict(revision=0))
+    api("amy", "PUT", path+"/answers", dict(revision=1, answers=["private", "example"], submit=True))
+    review = dict(revision=2, score=60, feedback="Draft")
+    assert api("sam","PUT",path+"/review",review).is_success
+    for name in ("sam","amy"):
+        assert api(name,"GET",report).status_code == 404
+        assert uid not in api(name,"GET",history).text
+    review.update(revision=3, publish=True, feedback="Final")
+    assert api("sam","PUT",path+"/review",review).is_success
+    correction = dict(revision=4, score=78, reason="Private calculation error")
+    for name in ("ben","jay"):
+        assert api(name,"GET",report).status_code == 404
+        assert uid not in api(name,"GET",history).text
+    for name,code in [("amy",403),("jay",404)]:
+        assert api(name,"PUT",path+"/correction",correction).status_code == code
+    assert api("sam","PUT",path+"/correction",dict(correction,reason=" ")).status_code == 422
+    saved = api("sam","PUT",path+"/correction",correction).json()
+    assert saved["corrections"][0]["previous"] == 60
+    assert saved["corrections"][0]["reason"] == correction["reason"]
+    assert api("sam","PUT",path+"/correction",correction).status_code == 409
+    for url in (path, history, report, ""):
+        assert correction["reason"] not in api("amy","GET",url).text
+    result = api("amy","GET",report)
+    assert result.headers["cache-control"] == "no-store"
+    assert result.json()["score"] == 78 and result.json()["feedback"] == "Final"
+    assert "private" not in result.text and "reviewer" not in result.text
+    for name in ("amy","sam","pat"):
+        row = next(r for r in api(name,"GET",history).json()["rows"] if r["id"] == uid)
+        assert row["review"] == {"score":78}
+        assert ("email" in row) == (name != "amy")
