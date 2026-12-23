@@ -186,6 +186,11 @@ def test_live_capture(api):
         assert api("jay","GET",url).status_code == 404
         assert api("amy","GET",url).status_code == 403
         wav = api("sam","GET",url).content
+        timeline = url+"/timeline"
+        assert api("amy","GET",timeline).status_code==403
+        assert api("jay","GET",timeline).status_code==404
+        evidence = api("sam","GET",timeline).json()
+        assert evidence["windows"][0]["frames"]==1 and not evidence["transcript_available"]
         analysis = url+"/analysis"
         assert api("amy","POST",analysis).status_code == 403
         assert api("jay","POST",analysis).status_code == 404
@@ -250,6 +255,9 @@ def test_local_whisper_recording(api):
                 assert 0 <= word["start"] < word["end"] <= source.getnframes()/16000+.001
     matching = api("sam","POST",url,{"language":"en","reference":data["text"]}).json()
     assert matching["errors"]["wer"]["percent"]==0
+    fusion=api("sam","GET",path+"/audio/"+key+"/timeline?language=en").json()
+    assert fusion["transcript_available"] and fusion["camera_available"]
+    assert any("first" in w["text"].lower() for w in fusion["windows"])
     report = api("sam","POST",path+"/answers/0/review",
                  {"source":"en","reference":"First in first out","concepts":["first"]})
     assert report.status_code == 200, report.text

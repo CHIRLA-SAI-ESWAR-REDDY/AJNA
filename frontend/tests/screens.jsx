@@ -121,3 +121,13 @@ test('concept review reports unavailable semantic measurements',()=>{
  assert.match(html,/Semantic comparison unavailable/)
  assert.match(html,/Exact phrase/)
 })
+
+import {Windows} from '../src/components/ReviewTimeline'
+test('combined timeline makes missing signals explicit',()=>{
+ const data={duration:4,detector:'Silero',windows:[{start:2,activity:0,smoothed_dbfs:-96,activity_state:'Quiet',activity_uncertainty:.1,flags:[]}]}
+ const html=renderToStaticMarkup(<Windows data={data}/>)
+ assert.match(html,/Play 00:02/)
+ assert.match(html,/Camera timing unavailable/)
+ assert.match(html,/No aligned words/)
+ assert.doesNotMatch(html,/NaN|undefined/)
+})

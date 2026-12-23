@@ -139,3 +139,6 @@ dialog::backdrop{background:#09153299;backdrop-filter:blur(3px)}
 .findings{padding:12px 0;overflow-wrap:anywhere}
 .findings article{border-left:3px solid var(--accent);padding:10px 14px;background:var(--surface);margin:12px 0}
 .findings .row span{padding:8px;border-radius:8px;background:var(--tint)}
+.fusion-list{max-height:26rem;overflow:auto;overscroll-behavior:contain}
+.fusion-list article{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px;margin:10px 0}
+.fusion-list article p{margin:6px 0;overflow-wrap:anywhere}
