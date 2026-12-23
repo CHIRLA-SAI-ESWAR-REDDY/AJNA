@@ -195,8 +195,12 @@ async def advance(uid: str, body: Revision, user: User = candidate):
     if not runs and not row.get("runs"):
         raise HTTPException(409, "No capture saved. Contact your evaluator if the deadline passed.")
     final = pos+1 == row["total"] or time.time() >= row["due"]
-    changes = {"position": pos+1}
+    captured = any(r["closed"] and r["counts"]["voiced"] and r["counts"]["frames"] and r["chunks"] for r in runs)
+    changes = {"position": pos+1, f"outcomes.{pos}":{"state":"recorded" if captured else "timed out",
+                                                 "finished":time.time()}}
     if final:
+        for remaining in range(pos+1,row["total"]):
+            changes[f"outcomes.{remaining}"] = {"state":"not reached","finished":time.time()}
         changes.update(status="submitted", submitted=time.time())
     result = await collection().find_one_and_update(
         {**match(uid, user, pos), "revision": body.revision},

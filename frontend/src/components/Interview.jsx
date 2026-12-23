@@ -147,7 +147,10 @@ export default function Interview({row,now,request,setItem,onCapture}){
    },true,'/ws/interview/'+row.id+'/'+pos+'?continuity='+Number(continuity))
  }
  async function advance(){
-   if(!window.confirm('Finish this question permanently? You cannot return to it.'))return
+   const final=pos+1===row.total||now>=row.due
+   const complete=Object.values(row.runs||{}).some(r=>r.question===pos&&r.closed&&r.chunks&&r.counts.frames&&r.counts.voiced)
+   const warning=complete?'':'This question has no complete recording. '
+   if(!window.confirm(warning+(final?'Submit this interview to your evaluator?':'Finish this question and continue?')+' You cannot return to it.'))return
    state('saving')
    try{
      const result=await request('/'+row.id+'/advance','POST',{revision:row.revision})
@@ -164,6 +167,8 @@ export default function Interview({row,now,request,setItem,onCapture}){
  return <article className="card">
    <div className="between"><span className="pill">Question {pos+1} of {row.total}</span>
    <strong>{until?clock(remaining)+' remaining':row.seconds+' seconds per answer'}</strong></div>
+   <progress aria-label="Questions completed" max={row.total} value={pos} style={{width:'100%'}}/>
+   <p>{pos} completed · {row.total-pos} remaining including this question</p>
    <h2>{question||'Your question appears when streaming begins.'}</h2>
    <p>Camera frames are analyzed for lighting, faces, head movement and available eye landmarks and discarded. Audio recordings, voice and pause measurements, available transcripts and counts are saved locally, including interrupted attempts. Your evaluator and administrators can review them after submission.</p>
    <p>The timer starts when streaming begins and continues during reconnects. The assessment deadline takes priority.</p>
