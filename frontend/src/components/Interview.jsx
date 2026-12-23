@@ -1,3 +1,4 @@
+import {taskLabel} from './Communication'
 import ReviewTimeline from './ReviewTimeline'
 import TranscriptReview from './TranscriptReview'
 import AudioReview from './AudioReview'
@@ -7,7 +8,7 @@ import {liveCapture} from '../services/liveCapture'
 import VisionReview from './VisionReview'
 import {clock} from '../services/workspace'
 
-function Playback({id,code}){
+function Playback({id,code,language}){
  const player=useRef(null)
  const clip=useRef(null)
  const [error,setError]=useState('')
@@ -36,7 +37,7 @@ function Playback({id,code}){
    <audio ref={player} controls hidden={!loaded} style={{maxWidth:'100%'}}/>
    {!loaded&&<button type="button" onClick={()=>load()}>Load audio</button>}
    {error&&<p role="alert">{error}</p>}
-   <TranscriptReview id={id} code={code} seek={load}/>
+   <TranscriptReview initialLanguage={language} id={id} code={code} seek={load}/>
    <ReviewTimeline id={id} code={code} seek={load}/>
    <AudioReview id={id} code={code} seek={load}/>
  </>
@@ -50,7 +51,7 @@ export function Evidence({row,index,candidate}){
    <p>No face detected in {run.counts.no_face} frames. Multiple faces in {run.counts.multiple}. Check lighting and framing before interpreting these counts.</p>
    {run.vision&&<VisionReview vision={run.vision}/>}
    <p>Live draft · {run.segments.map(s=>s.text).join(' ')||(run.asr?'No text recognized.':'Transcription unavailable.')}</p>
-   {!candidate&&run.chunks>0&&<Playback id={row.id} code={code}/>}
+   {!candidate&&run.chunks>0&&<Playback language={row.native_language?(index<2?row.native_language:'en'):'auto'} id={row.id} code={code}/>}
  </div>)
 }
 
@@ -169,6 +170,7 @@ export default function Interview({row,now,request,setItem,onCapture}){
    <strong>{until?clock(remaining)+' remaining':row.seconds+' seconds per answer'}</strong></div>
    <progress aria-label="Questions completed" max={row.total} value={pos} style={{width:'100%'}}/>
    <p>{pos} completed · {row.total-pos} remaining including this question</p>
+   {row.native_language&&pos<4&&<p><strong>{taskLabel(row,pos)}</strong> - {pos%2?'Speak in your own words on the topic below.':'Read the passage aloud exactly as written.'}</p>}
    <h2>{question||'Your question appears when streaming begins.'}</h2>
    <p>Camera frames are analyzed for lighting, faces, head movement and available eye landmarks and discarded. Audio recordings, voice and pause measurements, available transcripts and counts are saved locally, including interrupted attempts. Your evaluator and administrators can review them after submission.</p>
    <p>The timer starts when streaming begins and continues during reconnects. The assessment deadline takes priority.</p>
