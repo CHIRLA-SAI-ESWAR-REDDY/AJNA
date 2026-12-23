@@ -131,3 +131,22 @@ test('combined timeline makes missing signals explicit',()=>{
  assert.match(html,/No aligned words/)
  assert.doesNotMatch(html,/NaN|undefined/)
 })
+
+import Assignments from '../src/components/Assignments'
+import {Suggestions} from '../src/components/Coaching'
+test('coaching permission and evaluator tools are separated',()=>{
+ const row={id:'a',status:'submitted',questions:['Explain FIFO'],answers:['Queue']}
+ assert.match(renderToStaticMarkup(<Assignments candidate={false}/>),/New assessment/)
+ assert.match(renderToStaticMarkup(<Attempt row={row} candidate/>),/Allow local AI feedback/)
+ assert.doesNotMatch(renderToStaticMarkup(<Attempt row={row} candidate={false}/>),/Generate suggestions/)
+ row.coaching_consent={allowed:true}
+ assert.match(renderToStaticMarkup(<Attempt row={row} candidate={false}/>),/Generate suggestions/)
+ assert.doesNotMatch(renderToStaticMarkup(<Attempt row={row} candidate/>),/Generate suggestions/)
+})
+test('reviewer can inspect evidence before inserting a suggestion',()=>{
+ const result={model:'test',language:'English',evidence:[{id:'Q1',text:'FIFO queue'}],
+ draft:{strengths:[],improvements:[],follow_ups:[{text:'Explain FIFO.',quote:'FIFO',evidence_id:'Q1'}]}}
+ const html=renderToStaticMarkup(<Suggestions result={result}/>)
+ assert.match(html,/FIFO queue/)
+ assert.match(html,/Add to editable feedback/)
+})

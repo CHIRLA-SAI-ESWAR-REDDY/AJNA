@@ -1,4 +1,5 @@
 import {useEffect,useState} from 'react'
+import {Consent,Coaching} from './Coaching'
 import AnswerReview from './AnswerReview'
 import Interview,{Evidence} from './Interview'
 import {staffFetch} from '../stores/authStore'
@@ -46,7 +47,15 @@ export function CreateAssignment({save}){
  </form>
 }
 
-export function Attempt({row,candidate,now,change}){
+export function Attempt({row,candidate,now,change,markDirty}){
+ const [feedback,setFeedback]=useState(row.review?.feedback||'')
+ function append(text){
+   const updated=[feedback,text].filter(Boolean).join('\n')
+   if(updated.length>5000)return 'Feedback would exceed 5,000 characters.'
+   setFeedback(updated)
+   markDirty(true)
+   return 'Added below. Save your draft or publish after reviewing.'
+ }
  const state=stage(row,now)
  const live=row.mode==='live'
  const writing=!live&&candidate&&state==='In progress'
@@ -70,18 +79,20 @@ export function Attempt({row,candidate,now,change}){
    {candidate&&row.status==='submitted'&&<p>Submitted {date(row.submitted)}. Your evaluator has yet to publish feedback.</p>}
    {row.status==='published'&&<section className="notice"><h2>Score · {row.review.score}/100</h2>
      <p className="response">{row.review.feedback}</p><small>Published {date(row.published)}</small></section>}
+   {candidate&&row.status!=='published'&&<Consent row={row}/>}
    <form onSubmit={submit}>
      {row.questions?.map((question,i)=><section key={i}>
        <h3>{i+1}. {question}</h3>
        {live?<Evidence row={row} index={i} candidate={candidate}/>:showEditor?<label>Answer {i+1}<textarea readOnly={!writing} rows="5" name="answer" maxLength="10000" defaultValue={row.answers?.[i]||''}/></label>:
         <p className="response">{row.answers?.[i]||'No submitted answer yet.'}</p>}
+       {reviewing&&<Coaching row={row} index={i} append={append}/>}
        {!candidate&&['submitted','published'].includes(row.status)&&<AnswerReview id={row.id} index={i} live={live}/>}
      </section>)}
      {writing&&<p>{row.saved?'Last saved '+date(row.saved):'Save a draft before leaving. Drafts are not submitted automatically.'}</p>}
      {reviewing&&<>
        <h2>Evaluate submission</h2>
        <label>Score out of 100<input type="number" min="0" max="100" name="score" required defaultValue={row.review?.score}/></label>
-       <label>Feedback<textarea name="feedback" required maxLength="5000" rows="5" defaultValue={row.review?.feedback}/></label>
+       <label>Feedback<textarea name="feedback" required maxLength="5000" rows="5" value={feedback} onChange={e=>setFeedback(e.target.value)}/></label>
        <p>Only published feedback is visible to the candidate.</p>
      </>}
      {(writing||reviewing)&&<div className="row">
@@ -156,7 +167,7 @@ export default function Assignments({candidate,dirty,onDirty,onCapture}){
      {item==='new'?<CreateAssignment save={create}/>:item?
        candidate&&item.mode==='live'&&item.status==='started'?
        <Interview key={item.id+':'+item.revision} row={item} now={now} request={request} setItem={setItem} onCapture={value=>{setCapturing(value);onCapture(value)}}/>:
-       <Attempt key={item.id+':'+item.revision} row={item} candidate={candidate} now={now} change={change}/>:
+       <Attempt markDirty={onDirty} key={item.id+':'+item.revision} row={item} candidate={candidate} now={now} change={change}/>:
        <>
          {!busy&&!error&&!rows.length&&<div className="card">{offset?'No more assessments.':candidate?'No invitations yet. Ask your evaluator to assign an assessment to your registered email.':'Create your first assessment to invite candidates.'}</div>}
          {rows.map(row=><article key={row.id} className="card between">
