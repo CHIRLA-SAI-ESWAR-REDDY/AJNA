@@ -31,7 +31,7 @@ export default function ShowcaseLanding({go}){
  return <main className="landing"><div className="hero"><div>
  <span className="eyebrow">Ajna assessment workspace</span>
  <h1>Lead the interview.<br/><em>Review the details.</em></h1>
- <p>Assign written interviews, submit answers and review feedback. You can also practice privately or run a local capture session.</p>
+ <p>Assign written or live interviews, submit answers and review feedback. You can also practice privately or run a local capture session.</p>
  <div className="row"><button className="primary" onClick={()=>go('login')}>Sign in to Ajna <ArrowRight/></button><button onClick={()=>go('register')}>Register as a candidate</button></div>
  </div><Illustration/></div>
  <div className="between"><h2>Evaluator tools</h2><span className="hint"><ShieldCheck/> Local capture with consent</span></div>

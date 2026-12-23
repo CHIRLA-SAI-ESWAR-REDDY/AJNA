@@ -1,0 +1,207 @@
+"""One timed answer at a time, using the local single-worker capture service."""
+import asyncio
+import io
+import logging
+import time
+import wave
+from types import SimpleNamespace
+
+from fastapi import APIRouter, HTTPException, Response, WebSocket, WebSocketDisconnect
+from pydantic import Field
+from pymongo import ReturnDocument
+
+from ...core.auth.security import create_ws_ticket, consume_ws_ticket
+from ...database import get_database
+from ...models.user import User, UserRole
+from ...repositories.user_repo import user_repo
+from .assignments import Revision, candidate, collection, lookup, staff, view
+from .websocket import StreamSession
+
+router = APIRouter()
+active = set()
+log = logging.getLogger(__name__)
+
+
+class Consent(Revision):
+    consent: bool
+    position: int = Field(ge=0, le=19)
+
+
+def eligible(user):
+    if user.role != UserRole.CANDIDATE:
+        raise HTTPException(403, "Candidate login required.")
+
+
+def match(uid, user, pos):
+    return dict(id=uid, candidate_id=user.id, mode="live", status="started", position=pos)
+
+
+@router.post("/api/assignments/{uid}/ticket")
+async def ticket(uid: str, body: Consent, user: User = candidate):
+    eligible(user)
+    if not body.consent:
+        raise HTTPException(422, "Confirm recording consent first.")
+    now = time.time()
+    query = match(uid, user, body.position)
+    query.update(revision=body.revision, due={"$gt": now},
+                 **{"$or": [{"until": None}, {"until": {"$gt": now}}]})
+    row = await collection().find_one_and_update(query, {"$set": {"consented": now}})
+    if not row:
+        raise HTTPException(409, "Question closed or unavailable.")
+    key = f"live:{uid}:{body.position}"
+    return {"ticket": create_ws_ticket(user.id, key, "candidate", user.auth_session)}
+
+
+class AnswerStream(StreamSession):
+    def __init__(self, uid, socket, query, row):
+        super().__init__(uid, socket)
+        self.query = query
+        self.origin = self.started
+        self.config = SimpleNamespace(enable_audio=True, enable_video=True, reference_answer=None,
+                                      mode=SimpleNamespace(value="interview"))
+        self.audio = bytearray()
+        self.seq = 0
+        self.consented = row["consented"]
+
+    async def save(self):
+        if self.audio:
+            await get_database().interview_audio.replace_one(
+                {"run": self.key, "seq": self.seq},
+                {"run": self.key, "seq": self.seq, "pcm": bytes(self.audio)}, upsert=True)
+            self.seq += 1
+            self.audio.clear()
+        record = dict(question=self.query["position"], started=self.started, consented=self.consented,
+                      closed=self.finished, counts=self.counts.copy(), segments=self.segments,
+                      asr=self.speech.transcriber.model is not None, chunks=self.seq)
+        result = await collection().update_one(self.query, {"$set": {"runs."+self.key: record}})
+        if not result.matched_count:
+            raise RuntimeError("Question changed during capture")
+        self.saved = time.monotonic()
+
+    async def route_packet(self, packet):
+        if len(packet) < 14 or int.from_bytes(packet[9:13], "big") != len(packet)-13:
+            return
+        if packet[0] == 2 and len(packet) <= 32013 and (len(packet)-13)%2 == 0:
+            if self.counts["samples"] + (len(packet)-13)//2 > (time.time()-self.started+2)*16000:
+                raise ValueError("Audio exceeds real-time rate")
+            self.audio.extend(packet[13:])
+        await super().route_packet(packet)
+
+
+async def authorized(data):
+    user = await user_repo.get_by_id(data["user_id"])
+    return user if (user and user.is_active and user.role == UserRole.CANDIDATE
+                    and user.auth_session and user.auth_session == data["auth_session"]) else None
+
+
+@router.websocket("/ws/interview/{uid}/{pos}")
+async def capture(socket: WebSocket, uid: str, pos: int, ticket: str):
+    data = consume_ws_ticket(ticket, f"live:{uid}:{pos}")
+    user = await authorized(data) if data else None
+    if (not user or uid in active or socket.headers.get("origin") not in
+            (None, "http://localhost:5173", "http://127.0.0.1:5173")):
+        await socket.close(1008)
+        return
+    active.add(uid)
+    stream = None
+    try:
+        query = match(uid, user, pos)
+        row = await collection().find_one(query)
+        if not row or not row.get("consented") or time.time() >= (row.get("until") or row["due"]):
+            await socket.close(1008)
+            return
+        await socket.accept()
+        stream = AnswerStream(uid, socket, query, row)
+        await asyncio.to_thread(stream.load)
+        now = time.time()
+        until = row.get("until") or min(row["due"], now+row["seconds"])
+        if now >= until or not await authorized(data):
+            await socket.close(1008)
+            return
+        await collection().update_one(query, {"$set": {"until": until}})
+        stream.started = time.time()
+        stream.ready = True
+        await stream.save()
+        await socket.send_json(dict(type="auth_verified", session_id=uid, until=until, question=row["questions"][pos],
+                                    transcription=stream.speech.transcriber.model is not None))
+        checked = time.monotonic()
+        while time.time() < until:
+            try:
+                packet = await asyncio.wait_for(socket.receive_bytes(), min(2, max(.01, until-time.time())))
+            except asyncio.TimeoutError:
+                packet = None
+            if time.monotonic()-checked >= 2:
+                if not await authorized(data):
+                    await socket.close(1008)
+                    return
+                checked = time.monotonic()
+            if time.time() >= until or packet == b"":
+                break
+            if packet:
+                await stream.route_packet(packet)
+        await stream.stop()
+        await socket.send_json({"type": "saved"})
+        await socket.close()
+    except WebSocketDisconnect:
+        pass
+    except Exception:
+        log.exception("Interview capture failed")
+        try:
+            await socket.close(1011)
+        except RuntimeError:
+            pass
+    finally:
+        try:
+            if stream:
+                await stream.stop()
+
+        finally:
+            active.discard(uid)
+
+
+@router.post("/api/assignments/{uid}/advance")
+async def advance(uid: str, body: Revision, user: User = candidate):
+    eligible(user)
+    row = await lookup(uid, user)
+    if row.get("mode") != "live" or row["status"] != "started":
+        raise HTTPException(409, "No active interview.")
+    pos = row["position"]
+    runs = [r for r in row.get("runs", {}).values() if r["question"] == pos]
+    if uid in active:
+        raise HTTPException(409, "Capture is still saving. Try again shortly.")
+    expired = time.time() >= (row.get("until") or row["due"])
+    if not expired and not any(r["closed"] and r["counts"]["voiced"] and r["counts"]["frames"] for r in runs):
+        raise HTTPException(409, "Check camera and microphone, then record a spoken answer.")
+    if not runs and not row.get("runs"):
+        raise HTTPException(409, "No capture saved. Contact your evaluator if the deadline passed.")
+    final = pos+1 == row["total"] or time.time() >= row["due"]
+    changes = {"position": pos+1}
+    if final:
+        changes.update(status="submitted", submitted=time.time())
+    result = await collection().find_one_and_update(
+        {**match(uid, user, pos), "revision": body.revision},
+        {"$inc": {"revision": 1}, "$set": changes, "$unset": {"until": "", "consented": ""}},
+        return_document=ReturnDocument.AFTER)
+    if not result:
+        raise HTTPException(409, "Reopen the interview to see its current question.")
+    return view(result, user)
+
+
+@router.get("/api/assignments/{uid}/audio/{key}")
+async def playback(uid: str, key: str, user: User = staff):
+    row = await lookup(uid, user)
+    run = row.get("runs", {}).get(key)
+    if row["status"] not in ("submitted", "published") or not run or not run["chunks"]:
+        raise HTTPException(404, "No submitted audio.")
+    output = io.BytesIO()
+    with wave.open(output, "wb") as wav:
+        wav.setparams((1, 2, 16000, 0, "NONE", "NONE"))
+        count = 0
+        async for chunk in get_database().interview_audio.find({"run": key}).sort("seq", 1):
+            if chunk["seq"] != count:
+                raise HTTPException(409, "Incomplete recording.")
+            wav.writeframesraw(chunk["pcm"])
+            count += 1
+        if count != run["chunks"] or wav.getnframes() != run["counts"]["samples"]:
+            raise HTTPException(409, "Incomplete recording.")
+    return Response(output.getvalue(), media_type="audio/wav", headers={"Cache-Control":"no-store"})

@@ -12,6 +12,7 @@ Static imports from the API and React entry points include conditional imports. 
 | backend/src/eval_engine/api/routes/admin.py | Found | — |
 | backend/src/eval_engine/api/routes/assignments.py | Found | — |
 | backend/src/eval_engine/api/routes/auth.py | Found | — |
+| backend/src/eval_engine/api/routes/interviews.py | Found | — |
 | backend/src/eval_engine/api/routes/reports.py | Found | — |
 | backend/src/eval_engine/api/routes/sessions.py | Found | — |
 | backend/src/eval_engine/api/routes/websocket.py | Found | model |
@@ -105,6 +106,7 @@ Static imports from the API and React entry points include conditional imports. 
 | frontend/src/components/EvaluatorRubricModal.jsx | Untraced | — |
 | frontend/src/components/EvidenceFeed.jsx | Untraced | — |
 | frontend/src/components/FusionRadar.jsx | Untraced | — |
+| frontend/src/components/Interview.jsx | Found | — |
 | frontend/src/components/modes.js | Found | — |
 | frontend/src/components/PerceptionSurface.jsx | Untraced | sample |
 | frontend/src/components/ReportModal.jsx | Untraced | — |

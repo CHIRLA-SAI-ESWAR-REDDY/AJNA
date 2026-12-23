@@ -12,7 +12,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from motor.motor_asyncio import AsyncIOMotorClient
 
-from eval_engine.api.routes import auth, assignments
+from eval_engine.api.routes import auth, assignments, interviews
 from eval_engine.database.collections import create_indexes
 from eval_engine.database.connection import db_manager
 from eval_engine.models.user import User
@@ -55,6 +55,7 @@ def api(tmp_path_factory):
     app = FastAPI(lifespan=lifespan)
     app.include_router(auth.router)
     app.include_router(assignments.router)
+    app.include_router(interviews.router)
     try:
         with TestClient(app) as client:
             headers = {}
@@ -64,6 +65,7 @@ def api(tmp_path_factory):
 
             def call(name, method="GET", path="", data=None):
                 return client.request(method, "/api/assignments"+path, headers=headers[name], json=data)
+            call.socket = client.websocket_connect
             yield call
     finally:
         proc.terminate()
@@ -131,3 +133,80 @@ def test_deadline_during_attempt(api, monkeypatch):
     answers = dict(revision=1, answers=["one", "two"], submit=True)
     assert api("amy","PUT",path+"/answers",answers).status_code == 409
     assert api("amy","GET",path).json()["status"] == "started"
+
+
+def test_live_capture(api):
+    import struct
+    import cv2
+    import numpy as np
+    body = dict(schedule("Interview"), mode="live", seconds=90)
+    group = api("sam","POST","",body).json()["assessment_id"]
+    uid = next(r["id"] for r in api("amy").json() if r["assessment_id"] == group)
+    path = "/"+uid
+    row = api("amy","POST",path+"/start",{"revision":0}).json()
+    assert row["questions"] == []
+    consent = dict(revision=1, position=0, consent=True)
+    assert api("ben","POST",path+"/ticket",consent).status_code == 409
+    assert api("amy","POST",path+"/ticket",dict(consent,consent=False)).status_code == 422
+    assert api("amy","POST",path+"/advance",{"revision":1}).status_code == 409
+    assert api("amy","PUT",path+"/answers",dict(revision=1,answers=["a","b"],submit=True)).status_code == 409
+    frame = cv2.imencode(".jpg",np.zeros((120,160,3),dtype=np.uint8))[1].tobytes()
+    audio = np.array([1200,-1200]*4000,dtype="<i2").tobytes()
+    for pos in [0,0,1]:
+        consent.update(position=pos, revision=pos+1)
+        ticket = api("amy","POST",path+"/ticket",consent).json()["ticket"]
+        with api.socket(f"/ws/interview/{uid}/{pos}?ticket={ticket}") as ws:
+            ready = ws.receive_json()
+            assert ready["type"] == "auth_verified"
+            assert ready["question"] == body["questions"][pos]
+            if pos == 0 and "until" in row:
+                assert row["until"] == ready["until"]
+            for kind, payload in [(1,frame),(2,audio)]:
+                ws.send_bytes(struct.pack(">BQI",kind,1,len(payload))+payload)
+                assert ws.receive_json()["type"] == "telemetry_update"
+            ws.send_bytes(b"")
+            while ws.receive_json()["type"] != "saved":
+                pass
+        if "until" not in row and pos==0:
+            row = api("amy","GET",path).json()
+            assert "runs" not in api("sam","GET",path).json()
+            continue
+        row = api("amy","POST",path+"/advance",{"revision":pos+1}).json()
+    assert row["status"] == "submitted" and len(row["runs"]) == 3
+    for key, run in row["runs"].items():
+        assert run["closed"] and run["counts"]["frames"] == 1
+        url = path+"/audio/"+key
+        assert api("jay","GET",url).status_code == 404
+        assert api("amy","GET",url).status_code == 403
+        wav = api("sam","GET",url).content
+        assert wav.startswith(b"RIFF") and wav[44:] == audio
+
+
+def test_local_whisper_recording(api):
+    import os
+    import wave
+    import struct
+    filename = os.environ.get("AJNA_TEST_SPEECH")
+    if not filename:
+        pytest.skip("Set AJNA_TEST_SPEECH to a 16kHz mono PCM WAV saying first in first out")
+    body = dict(schedule("Speech"), mode="live", questions=["Describe FIFO"])
+    group = api("sam","POST","",body).json()["assessment_id"]
+    uid = next(r["id"] for r in api("amy").json() if r["assessment_id"] == group)
+    path = "/"+uid
+    api("amy","POST",path+"/start",{"revision":0})
+    consent = dict(revision=1,position=0,consent=True)
+    ticket = api("amy","POST",path+"/ticket",consent).json()["ticket"]
+    with api.socket(f"/ws/interview/{uid}/0?ticket={ticket}") as ws, wave.open(filename) as source:
+        assert ws.receive_json()["transcription"]
+        assert (source.getframerate(),source.getnchannels(),source.getsampwidth()) == (16000,1,2)
+        while chunk := source.readframes(1600):
+            ws.send_bytes(struct.pack(">BQI",2,1,len(chunk))+chunk)
+            while ws.receive_json()["type"] != "telemetry_update":
+                pass
+            time.sleep(.1)
+        ws.send_bytes(b"")
+        while ws.receive_json()["type"] != "saved":
+            pass
+    run = next(iter(api("amy","GET",path).json()["runs"].values()))
+    text = " ".join(s["text"] for s in run["segments"]).lower()
+    assert "first" in text and "out" in text, text

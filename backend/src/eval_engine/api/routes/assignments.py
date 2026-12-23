@@ -1,7 +1,7 @@
 """Scheduled written assessments. Each invitation owns one independent attempt."""
 import time
 from uuid import uuid4
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, StringConstraints
@@ -25,6 +25,8 @@ class Schedule(BaseModel):
     questions: list[Prompt] = Field(min_length=1, max_length=20)
     opens: float | None = None
     due: float
+    mode: Literal["written", "live"] = "written"
+    seconds: int = Field(default=120, ge=30, le=600)
 
 
 class Revision(BaseModel):
@@ -57,6 +59,11 @@ def scope(user):
 def view(doc, user):
     row = dict(doc)
     row.pop("_id", None)
+    if row.get("mode") == "live":
+        if user.role == UserRole.CANDIDATE and row["status"] == "started" and "questions" in row:
+            row["questions"] = row["questions"][:row["position"]+int(bool(row.get("until")))]
+        if user.role != UserRole.CANDIDATE and row["status"] not in ("submitted", "published"):
+            row.pop("runs", None)
     if user.role == UserRole.CANDIDATE:
         if row["status"] == "assigned":
             row.pop("questions", None)
@@ -83,14 +90,15 @@ async def assign(body: Schedule, user: User = staff):
         rows.append(dict(id=str(uuid4()), assessment_id=group, title=body.title.strip(),
                          owner_id=user.id, evaluator=user.full_name, candidate_id=person["id"],
                          email=email, questions=body.questions, opens=opens, due=body.due,
-                         created=now, status="assigned", revision=0))
+                         created=now, status="assigned", revision=0, mode=body.mode,
+                         seconds=body.seconds, position=0, total=len(body.questions)))
     await collection().insert_many(rows)
     return {"assessment_id": group, "count": len(rows)}
 
 
 @router.get("")
 async def inbox(offset: int = Query(0, ge=0), user: User = Depends(get_current_user)):
-    cursor = collection().find(scope(user), {"_id": 0, "questions": 0, "answers": 0, "review": 0})
+    cursor = collection().find(scope(user), {"_id": 0, "questions": 0, "answers": 0, "review": 0, "runs": 0})
     return [view(row, user) async for row in cursor.sort([("created", -1), ("id", 1)]).skip(offset).limit(25)]
 
 
@@ -131,6 +139,8 @@ async def answer(uid: str, body: Responses, user: User = candidate):
     if user.role != UserRole.CANDIDATE:
         raise HTTPException(403, "Candidate account required.")
     doc = await lookup(uid, user)
+    if doc.get("mode") == "live":
+        raise HTTPException(409, "Use the interview controls.")
     if len(body.answers) != len(doc["questions"]) or (body.submit and not all(a.strip() for a in body.answers)):
         raise HTTPException(422, "Answer every question before submitting.")
     changes = {"answers": body.answers, "saved": time.time()}

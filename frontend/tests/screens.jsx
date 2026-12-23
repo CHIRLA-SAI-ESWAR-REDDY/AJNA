@@ -58,3 +58,13 @@ test('assessment controls reflect role, deadline and publication',()=>{
  row.status='published'
  assert.match(html(true,21),/90\/100/)
 })
+import Interview,{Evidence} from '../src/components/Interview'
+test('candidate preflight and submitted audio controls are distinct',()=>{
+ const row={position:0,questions:['Describe FIFO'],total:1,seconds:60,due:200,
+   runs:{abc:{question:0,closed:true,counts:{samples:16000,frames:4,no_face:0,multiple:0},chunks:1,segments:[]}}}
+ const html=renderToStaticMarkup(<Interview row={row} now={100}/>)
+ assert.match(html,/Check camera and microphone/)
+ assert.match(html,/Describe FIFO/)
+ assert.doesNotMatch(html,/Load audio/)
+ assert.match(renderToStaticMarkup(<Evidence row={row} index={0}/>),/Load audio/)
+})

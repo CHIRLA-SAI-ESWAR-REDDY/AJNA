@@ -31,6 +31,7 @@ async def create_indexes():
 
     await db.auth_events.create_index([("at", -1)])
 
+    await db.interview_audio.create_index([("run", 1), ("seq", 1)], unique=True)
     await db.assignments.create_index("id", unique=True)
     for key in ("candidate_id", "owner_id"):
         await db.assignments.create_index([(key, 1), ("created", -1), ("id", 1)])
