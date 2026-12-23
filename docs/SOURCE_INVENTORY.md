@@ -31,11 +31,13 @@ Static imports from the API and React entry points include conditional imports. 
 | backend/src/eval_engine/core/evidence/__init__.py | Untraced | — |
 | backend/src/eval_engine/core/evidence/event_detector.py | Untraced | — |
 | backend/src/eval_engine/core/evidence/evidence_engine.py | Untraced | — |
-| backend/src/eval_engine/core/fusion/__init__.py | Untraced | — |
-| backend/src/eval_engine/core/fusion/kalman_smoother.py | Untraced | — |
-| backend/src/eval_engine/core/fusion/multimodal_fusion.py | Untraced | random, fallback |
-| backend/src/eval_engine/core/fusion/probabilistic_state.py | Untraced | fixed trend |
-| backend/src/eval_engine/core/fusion/temporal_fusion.py | Untraced | — |
+| backend/src/eval_engine/core/fusion/__init__.py | Found | — |
+| backend/src/eval_engine/core/fusion/attention_review.py | Untraced | — |
+| backend/src/eval_engine/core/fusion/kalman_smoother.py | Found | — |
+| backend/src/eval_engine/core/fusion/multimodal_fusion.py | Found | random, fallback |
+| backend/src/eval_engine/core/fusion/probabilistic_state.py | Found | fixed trend |
+| backend/src/eval_engine/core/fusion/temporal_fusion.py | Found | — |
+| backend/src/eval_engine/core/fusion/timeline.py | Found | — |
 | backend/src/eval_engine/core/llm/__init__.py | Untraced | — |
 | backend/src/eval_engine/core/llm/llm_engine.py | Untraced | — |
 | backend/src/eval_engine/core/llm/prompt_builder.py | Untraced | — |
@@ -117,6 +119,7 @@ Static imports from the API and React entry points include conditional imports. 
 | frontend/src/components/modes.js | Found | — |
 | frontend/src/components/PerceptionSurface.jsx | Untraced | sample |
 | frontend/src/components/ReportModal.jsx | Untraced | — |
+| frontend/src/components/ReviewTimeline.jsx | Found | — |
 | frontend/src/components/SessionDossiers.jsx | Found | — |
 | frontend/src/components/SessionReview.jsx | Found | — |
 | frontend/src/components/ShowcaseLanding.jsx | Found | — |

@@ -1,3 +1,4 @@
+import ReviewTimeline from './ReviewTimeline'
 import TranscriptReview from './TranscriptReview'
 import AudioReview from './AudioReview'
 import {useEffect,useRef,useState} from 'react'
@@ -36,6 +37,7 @@ function Playback({id,code}){
    {!loaded&&<button type="button" onClick={()=>load()}>Load audio</button>}
    {error&&<p role="alert">{error}</p>}
    <TranscriptReview id={id} code={code} seek={load}/>
+   <ReviewTimeline id={id} code={code} seek={load}/>
    <AudioReview id={id} code={code} seek={load}/>
  </>
 }

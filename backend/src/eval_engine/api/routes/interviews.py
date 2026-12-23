@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field
 from pymongo import ReturnDocument
 
 from ...core.auth.security import create_ws_ticket, consume_ws_ticket
+from ...core.fusion.timeline import align, camera_sample
 from ...core.vision.live import CameraReview
 from ...database import get_database
 from ...models.user import User, UserRole
@@ -63,6 +64,7 @@ class AnswerStream(StreamSession):
         self.config = SimpleNamespace(enable_audio=True, enable_video=True, reference_answer=None,
                                       mode=SimpleNamespace(value="interview"))
         self.audio = bytearray()
+        self.bins = {}
         self.seq = 0
         self.consented = row["consented"]
 
@@ -72,6 +74,7 @@ class AnswerStream(StreamSession):
 
     async def video(self, data, stamp):
         signals = await asyncio.to_thread(self.camera.observe, data, time.time()-self.started)
+        camera_sample(self.bins,self.counts["samples"],signals["state"])
         self.counts["frames"] += 1
         self.counts["no_face"] += int(signals["face_count"] == 0)
         self.counts["multiple"] += int(signals["face_count"] > 1)
@@ -84,7 +87,7 @@ class AnswerStream(StreamSession):
                 {"run": self.key, "seq": self.seq, "pcm": bytes(self.audio)}, upsert=True)
             self.seq += 1
             self.audio.clear()
-        record = dict(vision=self.camera.summary(), question=self.query["position"], started=self.started, consented=self.consented,
+        record = dict(camera_bins=self.bins, vision=self.camera.summary(), question=self.query["position"], started=self.started, consented=self.consented,
                       closed=self.finished, counts=self.counts.copy(), segments=self.segments,
                       asr=self.speech.transcriber.model is not None, chunks=self.seq)
         result = await collection().update_one(self.query, {"$set": {"runs."+self.key: record}})
@@ -294,4 +297,18 @@ async def transcript_review(uid: str, key: str, body: TranscriptRequest,
         except ValueError as exc:
             raise HTTPException(422,str(exc)) from exc
         return {**result,"errors":scores}
+    return result
+
+
+@router.get("/api/assignments/{uid}/audio/{key}/timeline")
+async def timeline(uid: str, key: str, response: Response,
+                   language: Literal["auto","en","te","hi","mixed"]="auto", user: User = staff):
+    response.headers["Cache-Control"] = "no-store"
+    run = await submitted_run(uid,key,user)
+    saved = await get_database().transcript_reviews.find_one(
+        {"_id":f"{key}:{language}","assignment":uid,"version":1})
+    async with analysis_lock:
+        pcm = await read_pcm(key,run)
+        result = await asyncio.to_thread(align,pcm,run.get("camera_bins"),
+                                         saved["transcript"] if saved else None)
     return result
