@@ -1,3 +1,4 @@
+import AudioReview from './AudioReview'
 import {useEffect,useRef,useState} from 'react'
 import {staffFetch} from '../stores/authStore'
 import {liveCapture} from '../services/liveCapture'
@@ -5,17 +6,36 @@ import VisionReview from './VisionReview'
 import {clock} from '../services/workspace'
 
 function Playback({id,code}){
- const [url,setUrl]=useState('')
+ const player=useRef(null)
+ const clip=useRef(null)
  const [error,setError]=useState('')
- useEffect(()=>()=>{if(url)URL.revokeObjectURL(url)},[url])
- async function load(){
+ const [loaded,setLoaded]=useState(false)
+ useEffect(()=>()=>{if(clip.current)URL.revokeObjectURL(clip.current)},[])
+ async function load(position){
+   setError('')
    try{
-     const response=await staffFetch('http://localhost:8000/api/assignments/'+id+'/audio/'+code)
-     setUrl(URL.createObjectURL(await response.blob()))
+     if(!clip.current){
+       const response=await staffFetch('http://localhost:8000/api/assignments/'+id+'/audio/'+code)
+       const blob=await response.blob()
+       if(!player.current)return
+       if(!clip.current){
+         clip.current=URL.createObjectURL(blob)
+         player.current.src=clip.current
+         setLoaded(true)
+       }
+     }
+     if(typeof position==='number'){
+       player.current.currentTime=position
+       await player.current.play()
+     }
    }catch(ex){setError(ex.message)}
  }
- return url?<audio controls src={url} style={{maxWidth:'100%'}}/>:
-   <><button type="button" onClick={load}>Load audio</button>{error&&<p role="alert">{error}</p>}</>
+ return <>
+   <audio ref={player} controls hidden={!loaded} style={{maxWidth:'100%'}}/>
+   {!loaded&&<button type="button" onClick={()=>load()}>Load audio</button>}
+   {error&&<p role="alert">{error}</p>}
+   <AudioReview id={id} code={code} seek={load}/>
+ </>
 }
 
 export function Evidence({row,index,candidate}){
@@ -141,7 +161,7 @@ export default function Interview({row,now,request,setItem,onCapture}){
    <div className="between"><span className="pill">Question {pos+1} of {row.total}</span>
    <strong>{until?clock(remaining)+' remaining':row.seconds+' seconds per answer'}</strong></div>
    <h2>{question||'Your question appears when streaming begins.'}</h2>
-   <p>Camera frames are analyzed for lighting, faces, head movement and available eye landmarks and discarded. Audio recordings, available transcripts and counts are saved locally, including interrupted attempts. Your evaluator and administrators can review them after submission.</p>
+   <p>Camera frames are analyzed for lighting, faces, head movement and available eye landmarks and discarded. Audio recordings, voice and pause measurements, available transcripts and counts are saved locally, including interrupted attempts. Your evaluator and administrators can review them after submission.</p>
    <p>The timer starts when streaming begins and continues during reconnects. The assessment deadline takes priority.</p>
    <video ref={video} muted playsInline hidden={!locked} style={{width:'100%',maxWidth:480,borderRadius:12}}/>
    {locked&&<p>Microphone <meter value={meter} max="255"/> {camera!==null&&' · Faces detected '+camera.face_count}</p>}

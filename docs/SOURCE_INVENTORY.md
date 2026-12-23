@@ -18,12 +18,13 @@ Static imports from the API and React entry points include conditional imports. 
 | backend/src/eval_engine/api/routes/websocket.py | Found | model |
 | backend/src/eval_engine/config.py | Found | — |
 | backend/src/eval_engine/core/__init__.py | Found | — |
-| backend/src/eval_engine/core/audio/__init__.py | Untraced | — |
-| backend/src/eval_engine/core/audio/acoustic_features.py | Untraced | fallback |
-| backend/src/eval_engine/core/audio/audio_engine.py | Untraced | — |
-| backend/src/eval_engine/core/audio/preprocessor.py | Untraced | — |
-| backend/src/eval_engine/core/audio/speaker_analyzer.py | Untraced | sample |
-| backend/src/eval_engine/core/audio/vad.py | Untraced | fallback |
+| backend/src/eval_engine/core/audio/__init__.py | Found | — |
+| backend/src/eval_engine/core/audio/acoustic_features.py | Found | fallback |
+| backend/src/eval_engine/core/audio/audio_engine.py | Found | — |
+| backend/src/eval_engine/core/audio/preprocessor.py | Found | — |
+| backend/src/eval_engine/core/audio/recording.py | Found | — |
+| backend/src/eval_engine/core/audio/speaker_analyzer.py | Found | sample |
+| backend/src/eval_engine/core/audio/vad.py | Found | fallback |
 | backend/src/eval_engine/core/auth/__init__.py | Found | — |
 | backend/src/eval_engine/core/auth/security.py | Found | — |
 | backend/src/eval_engine/core/base.py | Untraced | — |
@@ -97,6 +98,7 @@ Static imports from the API and React entry points include conditional imports. 
 | frontend/src/components/ASRStream.jsx | Untraced | — |
 | frontend/src/components/Assignments.jsx | Found | — |
 | frontend/src/components/AudioInstrument.jsx | Untraced | — |
+| frontend/src/components/AudioReview.jsx | Found | — |
 | frontend/src/components/AuthPortal.jsx | Found | — |
 | frontend/src/components/CandidateCockpit.jsx | Found | — |
 | frontend/src/components/CommandBar.jsx | Untraced | — |

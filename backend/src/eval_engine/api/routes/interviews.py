@@ -203,21 +203,58 @@ async def advance(uid: str, body: Revision, user: User = candidate):
     return view(result, user)
 
 
-@router.get("/api/assignments/{uid}/audio/{key}")
-async def playback(uid: str, key: str, user: User = staff):
+async def submitted_run(uid, key, user):
     row = await lookup(uid, user)
     run = row.get("runs", {}).get(key)
     if row["status"] not in ("submitted", "published") or not run or not run["chunks"]:
         raise HTTPException(404, "No submitted audio.")
+    return run
+
+
+async def read_pcm(key, run):
+    data = bytearray()
+    count = 0
+    async for chunk in get_database().interview_audio.find({"run": key}).sort("seq", 1):
+        if chunk["seq"] != count:
+            raise HTTPException(409, "Incomplete recording.")
+        data.extend(chunk["pcm"])
+        count += 1
+    if count != run["chunks"] or len(data) != run["counts"]["samples"]*2 or not data:
+        raise HTTPException(409, "Incomplete recording.")
+    return data
+
+
+@router.get("/api/assignments/{uid}/audio/{key}")
+async def playback(uid: str, key: str, user: User = staff):
+    run = await submitted_run(uid, key, user)
+    pcm = await read_pcm(key, run)
     output = io.BytesIO()
     with wave.open(output, "wb") as wav:
         wav.setparams((1, 2, 16000, 0, "NONE", "NONE"))
-        count = 0
-        async for chunk in get_database().interview_audio.find({"run": key}).sort("seq", 1):
-            if chunk["seq"] != count:
-                raise HTTPException(409, "Incomplete recording.")
-            wav.writeframesraw(chunk["pcm"])
-            count += 1
-        if count != run["chunks"] or wav.getnframes() != run["counts"]["samples"]:
-            raise HTTPException(409, "Incomplete recording.")
+        wav.writeframes(pcm)
     return Response(output.getvalue(), media_type="audio/wav", headers={"Cache-Control":"no-store"})
+
+
+analysis_lock = asyncio.Lock()
+
+
+@router.post("/api/assignments/{uid}/audio/{key}/analysis")
+async def audio_analysis(uid: str, key: str, response: Response, refresh: bool = False, user: User = staff):
+    from ...core.audio.recording import analyze
+
+    response.headers["Cache-Control"] = "no-store"
+    run = await submitted_run(uid, key, user)
+    cache = get_database().audio_reviews
+    async with analysis_lock:
+        query = {"_id": key, "assignment": uid, "version": 1}
+        saved = await cache.find_one(query)
+        if saved and not refresh:
+            return saved["metrics"]
+        pcm = await read_pcm(key, run)
+        try:
+            metrics = await asyncio.to_thread(analyze, pcm, run["segments"])
+        except Exception as exc:
+            log.exception("Audio review failed")
+            raise HTTPException(503, "Analysis failed. Audio playback remains available.") from exc
+        await cache.replace_one({"_id":key}, {**query, "metrics":metrics}, upsert=True)
+        return metrics

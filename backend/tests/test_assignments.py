@@ -181,6 +181,15 @@ def test_live_capture(api):
         assert api("jay","GET",url).status_code == 404
         assert api("amy","GET",url).status_code == 403
         wav = api("sam","GET",url).content
+        analysis = url+"/analysis"
+        assert api("amy","POST",analysis).status_code == 403
+        assert api("jay","POST",analysis).status_code == 404
+        result = api("sam","POST",analysis)
+        assert result.status_code == 200, result.text
+        assert result.json()["duration"] == .5
+        assert result.json()["rms_dbfs"] == -28.73
+        assert api("sam","POST",analysis).json() == result.json()
+        assert api("pat","POST",analysis+"?refresh=true").status_code == 200
         assert wav.startswith(b"RIFF") and wav[44:] == audio
 
 
