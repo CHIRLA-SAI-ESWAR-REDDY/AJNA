@@ -234,3 +234,13 @@ test('Published reports preserve CSV text and limit correction controls to staff
  assert.doesNotMatch(candidate,/Publish correction/)
  assert.match(candidate,/Save as PDF/)
 })
+
+import {PolicyForm} from '../src/components/Governance'
+test('Admin settings show saved model, disabled coaching and retention limits',()=>{
+ const config={active_llm_model:'custom:3b',coaching_enabled:false,retention_days:30}
+ const html=renderToStaticMarkup(<PolicyForm config={config}/>)
+ assert.match(html,/custom:3b/)
+ assert.match(html,/value="30"/)
+ assert.doesNotMatch(html,/checked/)
+ assert.match(html,/Saving never deletes data/)
+})

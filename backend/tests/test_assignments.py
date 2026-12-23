@@ -53,6 +53,8 @@ def api(tmp_path_factory):
             mongo.close()
 
     app = FastAPI(lifespan=lifespan)
+    from eval_engine.api.routes import admin
+    app.include_router(admin.router)
     app.include_router(auth.router)
     app.include_router(assignments.router)
     app.include_router(interviews.router)
@@ -65,6 +67,9 @@ def api(tmp_path_factory):
 
             def call(name, method="GET", path="", data=None):
                 return client.request(method, "/api/assignments"+path, headers=headers[name], json=data)
+            call.admin = lambda name, path, body=None: client.request(
+                "GET" if body is None else "POST", "/api/admin/"+path, headers=headers[name], json=body)
+            call.port = port
             call.portal = client.portal
             call.socket = client.websocket_connect
             yield call

@@ -40,12 +40,16 @@ def test_outage_and_invalid_response():
 
 def test_coaching_access_and_publication(api,monkeypatch):
     from eval_engine.core.llm import llm_engine
+    config = api.admin("pat", "config").json()
+    config["active_llm_model"] = "fixture:3b"
+    assert api.admin("pat", "config", config).is_success
     calls=[]
     def reply(request):
         assert request.url.host=="127.0.0.1"
         if request.url.path=="/api/show":
             return httpx.Response(200,json={"details":{"parameter_size":"3B"}})
         payload=json.loads(request.content)
+        assert payload["model"] == "fixture:3b"
         data=json.loads(payload["messages"][1]["content"])
         assert set(data)=={"question","evidence"} and data["evidence"][0]["text"]=="FIFO"
         assert "example.org" not in str(payload)

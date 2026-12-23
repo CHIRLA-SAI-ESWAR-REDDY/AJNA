@@ -81,7 +81,7 @@ export function People({activity=false}){
  }
  return <>
    <h1>{activity?'Account activity':'Users'}</h1>
-   <p>{activity?'Latest 100 recorded account events. Times are local.':'Verify identity before sharing a recovery code privately. Access changes end the current login.'}</p>
+   <p>{activity?'Latest 100 account, policy, retention and consent events. Times are local.':'Verify identity before sharing a recovery code privately. Access changes end the current login.'}</p>
    {!activity&&<Fields mode="Create account" onSave={async body=>{
      const u=await api('admin/users','POST',body)
      setMessage('Created '+u.email)

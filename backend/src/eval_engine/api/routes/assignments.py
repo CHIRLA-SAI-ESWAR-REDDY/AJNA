@@ -467,6 +467,8 @@ async def coaching_consent(uid: str, body: CoachingConsent, user: User = candida
         {"$set":{"coaching_consent":consent}})
     if not result.matched_count:
         raise HTTPException(409,"Reopen the assessment to check its status.")
+    from .account_ops import audit
+    await audit("coaching_allowed" if body.allowed else "coaching_withdrawn", user.id, uid)
     return consent
 
 
@@ -501,7 +503,12 @@ async def coaching(uid: str,index: int,body: CoachingRequest,response: Response,
     async with coaching_lock:
         if not await collection().find_one(query,{"id":1}):
             raise HTTPException(409,"Consent or submission changed.")
+        from ...governance import policy
+        config = await policy(get_database())
+        if not config.coaching_enabled:
+            raise HTTPException(409, "Local AI coaching is disabled by the administrator.")
         engine = LLMEngine()
+        engine.model = config.active_llm_model
         try:
             draft = await engine.process(dict(question=question,evidence=evidence,language=body.language))
         except ProviderUnavailable as exc:
@@ -512,6 +519,8 @@ async def coaching(uid: str,index: int,body: CoachingRequest,response: Response,
             await engine.shutdown()
     if not await collection().find_one(query,{"id":1}):
         raise HTTPException(409,"Consent or submission changed. Draft discarded.")
+    if (await policy(get_database())).revision != config.revision:
+        raise HTTPException(409, "Policy changed. Draft discarded.")
     return dict(draft=draft,model=engine.model,language=body.language,evidence=evidence)
 
 
