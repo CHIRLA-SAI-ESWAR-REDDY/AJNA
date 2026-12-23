@@ -203,3 +203,19 @@ test('Exam invitations send bank selections without live interview settings',()=
  assert.equal('seconds' in payload,false)
  assert.equal('questions' in payload,false)
 })
+
+import {SpeechTasks,ProgressTable,taskLabel} from '../src/components/Communication'
+test('Communication tasks preserve prompt order and show missing pace',()=>{
+ const data=new FormData()
+ data.set('mode','communication')
+ data.set('native_language','hi')
+ data.set('emails','a@example.org')
+ for(const q of ['A','B','C','D'])data.append('task',q)
+ const body=assignmentPayload(data)
+ assert.equal(body.mode,'live')
+ assert.deepEqual(body.questions,['A','B','C','D'])
+ assert.equal(taskLabel(body,0),'Hindi reading')
+ assert.equal(taskLabel(body,3),'English spontaneous speech')
+ assert.match(renderToStaticMarkup(<SpeechTasks/>),/Telugu reading/)
+ assert.match(renderToStaticMarkup(<ProgressTable sessions={[{submitted:100,tasks:[{task:'Reading'}]}]}/>),/Pace unavailable/)
+})

@@ -65,6 +65,7 @@ def api(tmp_path_factory):
 
             def call(name, method="GET", path="", data=None):
                 return client.request(method, "/api/assignments"+path, headers=headers[name], json=data)
+            call.portal = client.portal
             call.socket = client.websocket_connect
             yield call
     finally:
@@ -324,3 +325,45 @@ def test_timed_exam(api, monkeypatch):
     assert api("sam", "PUT", path+"/review", dict(revision=3, score=90, feedback="Good", publish=True)).is_success
     report = api("amy", "GET", path).json()
     assert report["review"]["score"] == 90 and "events" not in report and "keys" not in report
+
+
+def test_communication(api):
+    body = dict(schedule("Speech"), mode="live", native_language="te")
+    assert api("sam", "POST", "", body).status_code == 422
+    body["questions"] = ["Read", "Discuss", "Read English", "Discuss English"]
+
+    async def seed(uid, submitted):
+        db = db_manager.db
+        run = dict(question=0, closed=True, chunks=1,
+                   counts=dict(samples=32000, frames=1, voiced=1))
+        await db.assignments.update_one({"id":uid}, {"$set":dict(
+            status="submitted", submitted=submitted, runs={uid:run})})
+        await db.transcript_reviews.insert_one(dict(
+            _id=uid+":te", assignment=uid, version=1, transcript={"text":"one two three"}))
+
+    for attempt in (1, 2):
+        group = api("sam", "POST", "", body).json()["assessment_id"]
+        uid = next(r["id"] for r in api("amy").json() if r["assessment_id"] == group)
+        api.portal.call(seed, uid, attempt)
+        path = "/"+uid
+        progress = path+"/communication"
+        assert api("amy","GET",progress).status_code == 404
+        assert api("jay","GET",progress).status_code == 404
+        items = [dict(rating="Insufficient evidence",comment="Missing audio",pronunciation="Unavailable")
+                 for _ in range(4)]
+        items[0] = dict(rating="Strong",comment="Clear words")
+        review = dict(score=50, feedback="Practice", items=items, revision=0, publish=True)
+        assert api("sam","PUT",path+"/review",review).status_code == 422
+        items[0]["pronunciation"] = "Clear"
+        items[1]["pronunciation"] = "Clear"
+        assert api("sam","PUT",path+"/review",review).status_code == 422
+        items[1]["pronunciation"] = "Unavailable"
+        assert api("sam","PUT",path+"/review",review).is_success
+        assert api("ben","GET",progress).status_code == 404
+        sessions = api("amy","GET",progress).json()
+        assert len(sessions) == attempt
+        tasks = sessions[0]["tasks"]
+        assert tasks[0]["wpm"] == 90 and tasks[1]["wpm"] is None
+        assert tasks[3]["task"] == "English spontaneous speech"
+        assert "one two three" not in str(sessions)
+        assert api("amy","GET",path+"/interview-report").json()["questions"][0]["pronunciation"] == "Clear"

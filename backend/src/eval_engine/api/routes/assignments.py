@@ -26,6 +26,7 @@ class Schedule(BaseModel):
     emails: list[EmailStr] = Field(min_length=1, max_length=30)
     questions: list[Prompt] = Field(default_factory=list, max_length=20)
     bank_ids: list[str] = Field(default_factory=list, max_length=20)
+    native_language: Literal["te", "hi"] | None = None
     minutes: int = Field(default=30, ge=1, le=240)
     opens: float | None = None
     due: float
@@ -43,6 +44,7 @@ class Responses(Revision):
 
 
 class QuestionFeedback(BaseModel):
+    pronunciation: Literal["Clear", "Occasional difficulty", "Frequent difficulty", "Unavailable"] | None = None
     rating: Literal["Strong","Satisfactory","Needs work","Insufficient evidence"] | None = None
     comment: str = Field(default="",max_length=1500)
 
@@ -152,6 +154,10 @@ async def assign(body: Schedule, user: User = staff):
                      keys=[bank_items[i]["correct"] for i in ids], minutes=body.minutes, events=[])
     elif not body.questions or body.bank_ids:
         raise HTTPException(422, "Enter assessment questions.")
+    if body.native_language:
+        if body.mode != "live" or len(body.questions) != 4:
+            raise HTTPException(422, "Communication assessments require four live tasks.")
+        extra["native_language"] = body.native_language
     group = str(uuid4())
     rows = []
     for email in dict.fromkeys(e.lower() for e in body.emails):
@@ -284,7 +290,14 @@ async def review(uid: str, body: Review, user: User = staff):
                 raise HTTPException(422,f"Add a rating and feedback for question {i+1}.")
             if item.rating and item.rating!="Insufficient evidence" and not evidence(row,i)[1]:
                 raise HTTPException(422,f"Mark question {i+1} as insufficient evidence.")
-            items.append(dict(rating=item.rating,comment=item.comment.strip()))
+            feedback = dict(rating=item.rating, comment=item.comment.strip())
+            if row.get("native_language"):
+                if body.publish and not item.pronunciation:
+                    raise HTTPException(422, f"Review pronunciation for task {i+1}.")
+                if item.pronunciation not in (None, "Unavailable") and not evidence(row,i)[1]:
+                    raise HTTPException(422, "Pronunciation requires a complete recording.")
+                feedback["pronunciation"] = item.pronunciation
+            items.append(feedback)
         changes["review"]["items"] = items
     if body.publish:
         changes.update(status="published", published=time.time())
@@ -467,3 +480,20 @@ async def interview_overview(uid: str,response: Response,user: User = staff):
     if row.get("mode")!="live" or row["status"] not in ("submitted","published"):
         raise HTTPException(404,"No submitted interview.")
     return await overview(row)
+
+
+@router.get("/{uid}/communication")
+async def communication(uid: str, response: Response, user: User = Depends(get_current_user)):
+    from .interview_report import communication_summary
+    response.headers["Cache-Control"] = "no-store"
+    row = await lookup(uid, user)
+    if not row.get("native_language") or row["status"] not in ("submitted", "published"):
+        raise HTTPException(404, "No completed communication assessment.")
+    if user.role == UserRole.CANDIDATE and row["status"] != "published":
+        raise HTTPException(404, "Results not published.")
+    history = collection().find({
+        "owner_id": row["owner_id"], "candidate_id": row["candidate_id"],
+        "native_language": row["native_language"], "questions": row["questions"],
+        "status": "published", "submitted": {"$lt": row["submitted"]},
+    }).sort("submitted", -1).limit(4)
+    return [await communication_summary(row)] + [await communication_summary(old) async for old in history]

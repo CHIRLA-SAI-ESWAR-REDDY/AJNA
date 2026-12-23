@@ -36,8 +36,8 @@ export function Transcript({data,seek}){
  </section>
 }
 
-export default function TranscriptReview({id,code,seek}){
- const [language,setLanguage]=useState('auto')
+export default function TranscriptReview({id,code,seek,initialLanguage='auto'}){
+ const [language,setLanguage]=useState(initialLanguage)
  const [data,setData]=useState(null)
  const [reference,setReference]=useState('')
  const [busy,setBusy]=useState(false)

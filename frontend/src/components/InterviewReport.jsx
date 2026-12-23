@@ -43,6 +43,14 @@ export function QuestionReview({row,index}){
  return <section className="notice">
    <h4>Candidate feedback · Question {index+1}</h4>
    {!complete&&<p>No complete camera and spoken answer capture. Explain the missing evidence to the candidate.</p>}
+   {row.native_language&&<label>Pronunciation clarity
+     <small>Listen to the recording. Describe specific words that affected understanding in your feedback. Do not rate accent.</small>
+     <select name={'pronunciation'+index} defaultValue={saved?.pronunciation||''}>
+       <option value="">Choose after listening</option>
+       {complete&&['Clear','Occasional difficulty','Frequent difficulty'].map(v=><option key={v}>{v}</option>)}
+       <option>Unavailable</option>
+     </select>
+   </label>}
    <label>Rating<select name={'rating'+index} defaultValue={saved?.rating||''}>
      <option value="">Select a rating</option>
      {complete&&['Strong','Satisfactory','Needs work'].map(v=><option key={v}>{v}</option>)}
@@ -70,6 +78,7 @@ export function PublishedReport({row}){
    {row.review.items?.map((item,i)=><article key={i} className="summary-row">
      <strong>{i+1}. {row.questions[i]}</strong>
      <p><span className="pill">{item.rating}</span></p>
+     {item.pronunciation&&<p>Pronunciation - {item.pronunciation}</p>}
      <p className="response">{item.comment}</p>
    </article>)}
    {!row.review.items&&<p>This earlier report contains overall feedback only.</p>}
