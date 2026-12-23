@@ -1,3 +1,4 @@
+import {Bank,Exam,Timeline} from './Exam'
 import {useEffect,useState} from 'react'
 import {Overview,QuestionReview,PublishedReport} from './InterviewReport'
 import {Consent,Coaching} from './Coaching'
@@ -23,22 +24,31 @@ export function stage(row,now){
  return row.status==='started'?'In progress':'Ready'
 }
 
+export function assignmentPayload(data){
+ const fields=Object.fromEntries(data)
+ const exam=fields.mode==='exam'
+ return {
+   mode:fields.mode,title:fields.title,emails:fields.emails.split(/[,;\s]+/).filter(Boolean),
+   ...(exam?{minutes:Number(fields.minutes),bank_ids:data.getAll('bank')}:
+     {seconds:Number(fields.seconds),questions:fields.questions.split('\n').map(s=>s.trim()).filter(Boolean)}),
+   opens:fields.opens?epoch(fields.opens):null,due:epoch(fields.due)
+ }
+}
+
 export function CreateAssignment({save}){
+ const [exam,setExam]=useState(false)
  function submit(event){
    event.preventDefault()
-   const fields=Object.fromEntries(new FormData(event.currentTarget))
-   save({mode:fields.mode,seconds:Number(fields.seconds),title:fields.title,emails:fields.emails.split(/[,;\s]+/).filter(Boolean),
-     questions:fields.questions.split('\n').map(s=>s.trim()).filter(Boolean),
-     opens:fields.opens?epoch(fields.opens):null,due:epoch(fields.due)})
+   save(assignmentPayload(new FormData(event.currentTarget)))
  }
  return <form className="card" onSubmit={submit}>
    <h2>New assessment</h2>
-   <label>Format<select name="mode"><option value="written">Written</option><option value="live">Live interview · camera and microphone</option></select></label>
-   <label>Seconds per live question<input type="number" name="seconds" defaultValue="120" min="30" max="600"/></label>
+   <label>Format<select name="mode" onChange={e=>setExam(e.target.value==="exam")}><option value="written">Written</option><option value="exam">Timed exam</option><option value="live">Live interview · camera and microphone</option></select></label>
+   {!exam&&<label>Seconds per live question<input type="number" name="seconds" defaultValue="120" min="30" max="600"/></label>}
    <label>Title<input name="title" required maxLength="120" placeholder="Backend engineering interview"/></label>
    <label>Candidate emails<textarea name="emails" required rows="2" placeholder="Separate registered emails with commas"/></label>
    <p>Up to 30 candidates. Invitations appear in their Assessments tab.</p>
-   <label>Questions<textarea name="questions" required rows="6" placeholder="One question per line, up to 20 questions"/></label>
+   {exam?<Bank request={request}/>:<label>Questions<textarea name="questions" required rows="6" placeholder="One question per line, up to 20 questions"/></label>}
    <div className="pair">
      <label>Opens (optional)<input name="opens" type="datetime-local"/></label>
      <label>Deadline<input name="due" type="datetime-local" required/></label>
@@ -58,6 +68,7 @@ export function Attempt({row,candidate,now,change,markDirty}){
    return 'Added below. Save your draft or publish after reviewing.'
  }
  const state=stage(row,now)
+ const exam=row.mode==='exam'
  const live=row.mode==='live'
  const writing=!live&&candidate&&state==='In progress'
  const showEditor=!live&&candidate&&row.status==='started'
@@ -83,18 +94,21 @@ export function Attempt({row,candidate,now,change,markDirty}){
    <span className="pill">{state}</span><h2>{row.title}</h2>
    <p>{candidate?'Evaluator · '+row.evaluator:row.email}</p>
    <p>Opens {date(row.opens)} · Due {date(row.due)}</p>
-   {candidate&&state==='Ready'&&<><p>{live?'Camera and microphone required. Each timed question saves audio, face counts and available transcripts.':'Write your answers and save drafts as you go. Only submitted answers are shared with your evaluator.'}</p>
+   {candidate&&state==='Ready'&&<><p>{exam?row.minutes+' minutes maximum. The deadline may shorten this time. Saved answers submit automatically when time expires. Tab visibility changes are recorded for review.':live?'Camera and microphone required. Each timed question saves audio, face counts and available transcripts.':'Write your answers and save drafts as you go. Only submitted answers are shared with your evaluator.'}</p>
      <button className="primary" onClick={()=>change('start',{})}>Start assessment</button></>}
    {state==='Closed'&&<p>The submission window has closed.</p>}
    {candidate&&row.status==='submitted'&&<p>Submitted {date(row.submitted)}. Your evaluator has yet to publish feedback.</p>}
    {row.status==='published'&&<section className="notice"><h2>Score · {row.review.score}/100</h2>
      <p className="response">{row.review.feedback}</p><small>Published {date(row.published)}</small></section>}
+   {exam&&row.automatic&&<p>Time expired. Saved answers were submitted automatically.</p>}
+   {exam&&!candidate&&['submitted','published'].includes(row.status)&&<Timeline row={row} request={request}/>}
    {live&&!candidate&&['submitted','published'].includes(row.status)&&<Overview id={row.id}/>}
    {live&&row.status==='published'&&<PublishedReport row={row}/>}
    {candidate&&row.status!=='published'&&<Consent row={row}/>}
    <form onSubmit={submit}>
      {row.questions?.map((question,i)=><section key={i}>
        <h3 tabIndex={-1} id={'answer-'+(i+1)}>{i+1}. {question}</h3>
+       {exam&&!candidate&&row.keys[i]&&<p>Correct choice - {row.keys[i]}</p>}
        {live?<Evidence row={row} index={i} candidate={candidate}/>:showEditor?<label>Answer {i+1}<textarea readOnly={!writing} rows="5" name="answer" maxLength="10000" defaultValue={row.answers?.[i]||''}/></label>:
         <p className="response">{row.answers?.[i]||'No submitted answer yet.'}</p>}
        {reviewing&&<Coaching row={row} index={i} append={append}/>}
@@ -175,16 +189,18 @@ export default function Assignments({candidate,dirty,onDirty,onCapture}){
        {!candidate&&<button disabled={busy} className="primary" onClick={()=>{setMessage('');setError('');setItem('new')}}>New assessment</button>}
      </>}
    </div></div>
-   {!item&&<p>{candidate?'Open an invitation, resume a draft or view your results.':'Assign written or live interviews and review each candidate’s submission.'}</p>}
+   {!item&&<p>{candidate?'Open an invitation, resume a draft or view your results.':'Assign written assessments, exams or live interviews and review each candidate’s submission.'}</p>}
    <fieldset disabled={busy} onChange={()=>onDirty(true)}>
      {item==='new'?<CreateAssignment save={create}/>:item?
+       candidate&&item.mode==='exam'&&item.status==='started'?
+       <Exam key={item.id} row={item} request={request} setItem={setItem} onDirty={onDirty}/>:
        candidate&&item.mode==='live'&&item.status==='started'?
        <Interview key={item.id+':'+item.revision} row={item} now={now} request={request} setItem={setItem} onCapture={value=>{setCapturing(value);onCapture(value)}}/>:
        <Attempt markDirty={onDirty} key={item.id+':'+item.revision} row={item} candidate={candidate} now={now} change={change}/>:
        <>
          {!busy&&!error&&!rows.length&&<div className="card">{offset?'No more assessments.':candidate?'No invitations yet. Ask your evaluator to assign an assessment to your registered email.':'Create your first assessment to invite candidates.'}</div>}
          {rows.map(row=><article key={row.id} className="card between">
-           <div><span className="pill">{stage(row,now)} · {row.mode==='live'?'Live interview':'Written'}</span><h2>{row.title}</h2>
+           <div><span className="pill">{stage(row,now)} · {row.mode==='live'?'Live interview':row.mode==='exam'?'Timed exam':'Written'}</span><h2>{row.title}</h2>
            <p>{candidate?row.evaluator:row.email} · Due {date(row.due)}</p></div>
            <button onClick={()=>run(async()=>setItem(await request('/'+row.id)))}>Open</button>
          </article>)}

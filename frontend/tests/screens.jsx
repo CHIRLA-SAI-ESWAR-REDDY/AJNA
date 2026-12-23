@@ -42,7 +42,7 @@ test('account and administration screens',()=>{
  assert.match(renderToStaticMarkup(<People/>),/Create account/)
  assert.match(renderToStaticMarkup(<People activity/>),/Account activity/)
 })
-import {Attempt,CreateAssignment,stage} from '../src/components/Assignments'
+import {Attempt,CreateAssignment,stage,assignmentPayload} from '../src/components/Assignments'
 test('assessment controls reflect role, deadline and publication',()=>{
  const row={title:'Queues',questions:['Explain FIFO'],opens:10,due:20,status:'started'}
  const html=(candidate,now)=>renderToStaticMarkup(<Attempt {...{row,candidate,now}}/>)
@@ -174,4 +174,32 @@ test('overview displays coverage without inventing analysis',()=>{
  }]}}/>)
  assert.match(html,/Check capture/)
  assert.doesNotMatch(html,/gaps in analyzed clips|NaN|undefined/)
+})
+
+import {Exam,Timeline} from '../src/components/Exam'
+test('Timed exam shows choices, writing space, server timer and staff review',()=>{
+ const row={id:'a',mode:'exam',title:'Exam',questions:['Pick','Explain'],options:[['One','Two'],[]],
+   answers:['Two',''],server_time:100,due:165,started:90,submitted:165,automatic:true,
+   keys:['Two',null],events:[{id:'e',kind:'hidden',at:105}],status:'submitted'}
+ const html=renderToStaticMarkup(<Exam row={row}/>)
+ assert.match(html,/1:05 remaining/)
+ assert.match(html,/type="radio"/)
+ assert.match(html,/textarea/)
+ assert.doesNotMatch(html,/Dismiss event/)
+ const timeline=renderToStaticMarkup(<Timeline row={row}/>)
+ assert.match(timeline,/1 of 1/)
+ assert.match(timeline,/Dismiss event/)
+ assert.match(timeline,/Time expired/)
+})
+
+test('Exam invitations send bank selections without live interview settings',()=>{
+ const data=new FormData()
+ for(const [key,val] of Object.entries({title:'Exam',mode:'exam',minutes:'5',emails:'a@example.org',due:'2030-01-01T12:00'}))data.append(key,val)
+ data.append('bank','first')
+ data.append('bank','second')
+ const payload=assignmentPayload(data)
+ assert.deepEqual(payload.bank_ids,['first','second'])
+ assert.equal(payload.minutes,5)
+ assert.equal('seconds' in payload,false)
+ assert.equal('questions' in payload,false)
 })

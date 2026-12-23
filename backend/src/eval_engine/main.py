@@ -1,3 +1,4 @@
+import asyncio
 from fastapi import FastAPI, HTTPException
 from .database import get_database
 from fastapi.middleware.cors import CORSMiddleware
@@ -16,7 +17,12 @@ async def lifespan(app: FastAPI):
     try:
         await connect_to_mongo()
         await create_indexes()
-        yield
+        clock = asyncio.create_task(assignments.exam_clock())
+        try:
+            yield
+        finally:
+            clock.cancel()
+            await asyncio.gather(clock, return_exceptions=True)
     finally:
         await close_mongo_connection()
 

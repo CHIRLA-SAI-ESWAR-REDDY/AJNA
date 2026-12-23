@@ -1,5 +1,6 @@
 """Scheduled written assessments. Each invitation owns one independent attempt."""
 import asyncio
+import logging
 import time
 from uuid import uuid4
 from typing import Annotated, Literal
@@ -23,10 +24,12 @@ class Schedule(BaseModel):
     model_config = ConfigDict(allow_inf_nan=False)
     title: str = Field(min_length=1, max_length=120)
     emails: list[EmailStr] = Field(min_length=1, max_length=30)
-    questions: list[Prompt] = Field(min_length=1, max_length=20)
+    questions: list[Prompt] = Field(default_factory=list, max_length=20)
+    bank_ids: list[str] = Field(default_factory=list, max_length=20)
+    minutes: int = Field(default=30, ge=1, le=240)
     opens: float | None = None
     due: float
-    mode: Literal["written", "live"] = "written"
+    mode: Literal["written", "live", "exam"] = "written"
     seconds: int = Field(default=120, ge=30, le=600)
 
 
@@ -65,6 +68,14 @@ def scope(user):
 
 def view(doc, user):
     row = dict(doc)
+    if row.get("mode") == "exam":
+        row["server_time"] = time.time()
+        if user.role == UserRole.CANDIDATE:
+            row.pop("keys", None)
+            row.pop("events", None)
+            if row["status"] == "assigned":
+                row.pop("options", None)
+
     row.pop("_id", None)
     if row.get("mode") == "live":
         if user.role == UserRole.CANDIDATE and row["status"] == "started" and "questions" in row:
@@ -81,12 +92,66 @@ def view(doc, user):
     return row
 
 
+class BankQuestion(BaseModel):
+    prompt: Prompt
+    options: list[Prompt] = Field(default_factory=list, max_length=8)
+    correct: Prompt | None = None
+
+
+@router.post("/bank", status_code=201)
+async def add_question(body: BankQuestion, user: User = staff):
+    choices = body.options
+    if choices:
+        if len(choices) < 2 or len(set(choices)) != len(choices) or body.correct not in choices:
+            raise HTTPException(422, "Choose a key and enter 2 to 8 distinct options.")
+    elif body.correct is not None:
+        raise HTTPException(422, "Descriptive questions have no key.")
+    item = dict(id=str(uuid4()), owner_id=user.id, created=time.time(), **body.model_dump())
+    await get_database().exam_bank.insert_one(item.copy())
+    return item
+
+
+@router.get("/bank")
+async def bank(user: User = staff):
+    return await get_database().exam_bank.find({"owner_id": user.id}, {"_id": 0}).sort("created", -1).to_list(None)
+
+
+async def expire_exams():
+    await collection().update_many(
+        {"mode": "exam", "status": "started", "due": {"$lte": time.time()}},
+        [{"$set": {"status": "submitted", "submitted": "$due", "automatic": True,
+                   "revision": {"$add": ["$revision", 1]}}}])
+
+
+async def exam_clock():
+    while True:
+        try:
+            await expire_exams()
+        except Exception:
+            logging.exception("Exam expiry delayed. Retrying.")
+        await asyncio.sleep(5)
+
+
 @router.post("", status_code=201)
 async def assign(body: Schedule, user: User = staff):
     now = time.time()
     opens = now if body.opens is None else body.opens
     if not body.title.strip() or body.due <= max(now, opens):
         raise HTTPException(422, "Enter a title and a future deadline after opening.")
+    extra = {}
+    if body.mode == "exam":
+        ids = body.bank_ids
+        if not ids or len(set(ids)) != len(ids) or body.questions:
+            raise HTTPException(422, "Select 1 to 20 different bank questions.")
+        cursor = get_database().exam_bank.find({"owner_id": user.id, "id": {"$in": ids}})
+        bank_items = {item["id"]: item async for item in cursor}
+        if len(bank_items) != len(ids):
+            raise HTTPException(422, "Question unavailable.")
+        body.questions = [bank_items[i]["prompt"] for i in ids]
+        extra = dict(options=[bank_items[i]["options"] for i in ids],
+                     keys=[bank_items[i]["correct"] for i in ids], minutes=body.minutes, events=[])
+    elif not body.questions or body.bank_ids:
+        raise HTTPException(422, "Enter assessment questions.")
     group = str(uuid4())
     rows = []
     for email in dict.fromkeys(e.lower() for e in body.emails):
@@ -98,14 +163,15 @@ async def assign(body: Schedule, user: User = staff):
                          owner_id=user.id, evaluator=user.full_name, candidate_id=person["id"],
                          email=email, questions=body.questions, opens=opens, due=body.due,
                          created=now, status="assigned", revision=0, mode=body.mode,
-                         seconds=body.seconds, position=0, total=len(body.questions)))
+                         seconds=body.seconds, position=0, total=len(body.questions), **extra))
     await collection().insert_many(rows)
     return {"assessment_id": group, "count": len(rows)}
 
 
 @router.get("")
 async def inbox(offset: int = Query(0, ge=0), user: User = Depends(get_current_user)):
-    cursor = collection().find(scope(user), {"_id": 0, "questions": 0, "answers": 0, "review": 0, "runs": 0})
+    await expire_exams()
+    cursor = collection().find(scope(user), {"_id": 0, "keys": 0, "options": 0, "events": 0, "questions": 0, "answers": 0, "review": 0, "runs": 0})
     return [view(row, user) async for row in cursor.sort([("created", -1), ("id", 1)]).skip(offset).limit(25)]
 
 
@@ -118,6 +184,7 @@ async def lookup(uid, user):
 
 @router.get("/{uid}")
 async def detail(uid: str, user: User = Depends(get_current_user)):
+    await expire_exams()
     return view(await lookup(uid, user), user)
 
 
@@ -137,8 +204,47 @@ async def transition(uid, user, revision, status, changes, timed=False):
 async def start(uid: str, body: Revision, user: User = candidate):
     if user.role != UserRole.CANDIDATE:
         raise HTTPException(403, "Candidate account required.")
-    return await transition(uid, user, body.revision, "assigned",
-                            {"status": "started", "started": time.time()}, True)
+    doc = await lookup(uid, user)
+    now = time.time()
+    changes = dict(status="started", started=now)
+    if doc.get("mode") == "exam":
+        changes.update(due=min(doc["due"], now + doc["minutes"] * 60),
+                       answers=[""] * doc["total"])
+    return await transition(uid, user, body.revision, "assigned", changes, True)
+
+
+class ExamEvent(BaseModel):
+    kind: Literal["hidden", "visible"]
+
+
+@router.post("/{uid}/events")
+async def record_event(uid: str, body: ExamEvent, user: User = candidate):
+    if user.role != UserRole.CANDIDATE:
+        raise HTTPException(403, "Candidate required.")
+    now = time.time()
+    event = dict(id=str(uuid4()), kind=body.kind, at=now)
+    result = await collection().update_one(
+        {"id": uid, **scope(user), "mode": "exam", "status": "started",
+         "due": {"$gt": now}, "events.199": {"$exists": False}},
+        {"$push": {"events": event}})
+    if not result.modified_count:
+        raise HTTPException(409, "Event unavailable.")
+    return {"recorded": True}
+
+
+class Dismissal(BaseModel):
+    reason: Prompt
+
+
+@router.put("/{uid}/events/{event_id}")
+async def dismiss(uid: str, event_id: str, body: Dismissal, user: User = staff):
+    result = await collection().update_one(
+        {"id": uid, **scope(user), "mode": "exam", "status": "submitted",
+         "events": {"$elemMatch": {"id": event_id, "dismissal": {"$exists": False}}}},
+        {"$set": {"events.$.dismissal": dict(reason=body.reason, by=user.id, at=time.time())}})
+    if not result.modified_count:
+        raise HTTPException(409, "Event unavailable or already dismissed.")
+    return {"dismissed": True}
 
 
 @router.put("/{uid}/answers")
@@ -150,6 +256,10 @@ async def answer(uid: str, body: Responses, user: User = candidate):
         raise HTTPException(409, "Use the interview controls.")
     if len(body.answers) != len(doc["questions"]) or (body.submit and not all(a.strip() for a in body.answers)):
         raise HTTPException(422, "Answer every question before submitting.")
+    if doc.get("mode") == "exam":
+        for value, choices in zip(body.answers, doc["options"]):
+            if choices and value and value not in choices:
+                raise HTTPException(422, "Invalid answer option.")
     changes = {"answers": body.answers, "saved": time.time()}
     if body.submit:
         changes.update(status="submitted", submitted=time.time())
