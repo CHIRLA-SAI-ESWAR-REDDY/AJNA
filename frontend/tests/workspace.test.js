@@ -3,9 +3,9 @@ import assert from 'node:assert/strict'
 import {navigation,visibleSessions,clock} from '../src/services/workspace.js'
 
 test('role navigation separates practice from review and rejects unknown roles',()=>{
- assert.deepEqual(navigation('candidate'),['Practice','Guide','Account'])
+ assert.deepEqual(navigation('candidate'),['Assessments','Practice','Guide','Account'])
  assert.equal(navigation('admin')[0],'Overview')
- assert.equal(navigation('evaluator')[0],'Sessions')
+ assert.equal(navigation('evaluator')[0],'Assessments')
  assert.ok(!navigation('evaluator').includes('Overview'))
  for(const bad of ['toString','unknown',undefined])assert.deepEqual(navigation(bad),[])
 })

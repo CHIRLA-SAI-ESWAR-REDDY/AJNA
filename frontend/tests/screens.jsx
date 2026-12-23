@@ -42,3 +42,19 @@ test('account and administration screens',()=>{
  assert.match(renderToStaticMarkup(<People/>),/Create account/)
  assert.match(renderToStaticMarkup(<People activity/>),/Account activity/)
 })
+import {Attempt,CreateAssignment,stage} from '../src/components/Assignments'
+test('assessment controls reflect role, deadline and publication',()=>{
+ const row={title:'Queues',questions:['Explain FIFO'],opens:10,due:20,status:'started'}
+ const html=(candidate,now)=>renderToStaticMarkup(<Attempt {...{row,candidate,now}}/>)
+ assert.match(renderToStaticMarkup(<CreateAssignment/>),/Candidate emails/)
+ assert.equal(stage(row,5),'Scheduled')
+ assert.match(html(true,11),/Submit answers/)
+ assert.doesNotMatch(html(false,11),/Submit answers/)
+ assert.doesNotMatch(html(true,20),/Submit answers/)
+ row.status='submitted'
+ row.review={score:90,feedback:'Private draft'}
+ assert.match(html(false,21),/Publish feedback/)
+ assert.doesNotMatch(html(true,21),/Private draft|Publish feedback/)
+ row.status='published'
+ assert.match(html(true,21),/90\/100/)
+})

@@ -1,0 +1,149 @@
+"""Scheduled written assessments. Each invitation owns one independent attempt."""
+import time
+from uuid import uuid4
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, StringConstraints
+from pymongo import ReturnDocument
+
+from ...database import get_database, get_users_collection
+from ...models.user import User, UserRole
+from .auth import get_current_user, require_roles
+
+router = APIRouter(prefix="/api/assignments", tags=["Assignments"])
+staff = Depends(require_roles([UserRole.EVALUATOR]))
+candidate = Depends(require_roles([UserRole.CANDIDATE]))
+Prompt = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1500)]
+Answer = Annotated[str, StringConstraints(max_length=10000)]
+
+
+class Schedule(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
+    title: str = Field(min_length=1, max_length=120)
+    emails: list[EmailStr] = Field(min_length=1, max_length=30)
+    questions: list[Prompt] = Field(min_length=1, max_length=20)
+    opens: float | None = None
+    due: float
+
+
+class Revision(BaseModel):
+    revision: int = Field(ge=0)
+
+
+class Responses(Revision):
+    answers: list[Answer] = Field(min_length=1, max_length=20)
+    submit: bool = False
+
+
+class Review(Revision):
+    score: int = Field(ge=0, le=100, strict=True)
+    feedback: str = Field(min_length=1, max_length=5000)
+    publish: bool = False
+
+
+def collection():
+    return get_database().assignments
+
+
+def scope(user):
+    if user.role == UserRole.CANDIDATE:
+        return {"candidate_id": user.id}
+    if user.role == UserRole.EVALUATOR:
+        return {"owner_id": user.id}
+    return {}
+
+
+def view(doc, user):
+    row = dict(doc)
+    row.pop("_id", None)
+    if user.role == UserRole.CANDIDATE:
+        if row["status"] == "assigned":
+            row.pop("questions", None)
+        if row["status"] != "published":
+            row.pop("review", None)
+    elif row["status"] == "started":
+        row.pop("answers", None)
+    return row
+
+
+@router.post("", status_code=201)
+async def assign(body: Schedule, user: User = staff):
+    now = time.time()
+    opens = now if body.opens is None else body.opens
+    if not body.title.strip() or body.due <= max(now, opens):
+        raise HTTPException(422, "Enter a title and a future deadline after opening.")
+    group = str(uuid4())
+    rows = []
+    for email in dict.fromkeys(e.lower() for e in body.emails):
+        person = await get_users_collection().find_one(
+            {"email": email, "role": "candidate", "is_active": True}, {"id": 1})
+        if not person:
+            raise HTTPException(422, f"No active candidate found for {email}")
+        rows.append(dict(id=str(uuid4()), assessment_id=group, title=body.title.strip(),
+                         owner_id=user.id, evaluator=user.full_name, candidate_id=person["id"],
+                         email=email, questions=body.questions, opens=opens, due=body.due,
+                         created=now, status="assigned", revision=0))
+    await collection().insert_many(rows)
+    return {"assessment_id": group, "count": len(rows)}
+
+
+@router.get("")
+async def inbox(offset: int = Query(0, ge=0), user: User = Depends(get_current_user)):
+    cursor = collection().find(scope(user), {"_id": 0, "questions": 0, "answers": 0, "review": 0})
+    return [view(row, user) async for row in cursor.sort([("created", -1), ("id", 1)]).skip(offset).limit(25)]
+
+
+async def lookup(uid, user):
+    doc = await collection().find_one({"id": uid, **scope(user)})
+    if not doc:
+        raise HTTPException(404, "Assignment not found.")
+    return doc
+
+
+@router.get("/{uid}")
+async def detail(uid: str, user: User = Depends(get_current_user)):
+    return view(await lookup(uid, user), user)
+
+
+async def transition(uid, user, revision, status, changes, timed=False):
+    query = {"id": uid, **scope(user), "revision": revision, "status": status}
+    if timed:
+        now = time.time()
+        query.update(opens={"$lte": now}, due={"$gt": now})
+    doc = await collection().find_one_and_update(
+        query, {"$set": changes, "$inc": {"revision": 1}}, return_document=ReturnDocument.AFTER)
+    if not doc:
+        raise HTTPException(409, "Check the schedule or reopen this assignment. Its status or version may have changed.")
+    return view(doc, user)
+
+
+@router.post("/{uid}/start")
+async def start(uid: str, body: Revision, user: User = candidate):
+    if user.role != UserRole.CANDIDATE:
+        raise HTTPException(403, "Candidate account required.")
+    return await transition(uid, user, body.revision, "assigned",
+                            {"status": "started", "started": time.time()}, True)
+
+
+@router.put("/{uid}/answers")
+async def answer(uid: str, body: Responses, user: User = candidate):
+    if user.role != UserRole.CANDIDATE:
+        raise HTTPException(403, "Candidate account required.")
+    doc = await lookup(uid, user)
+    if len(body.answers) != len(doc["questions"]) or (body.submit and not all(a.strip() for a in body.answers)):
+        raise HTTPException(422, "Answer every question before submitting.")
+    changes = {"answers": body.answers, "saved": time.time()}
+    if body.submit:
+        changes.update(status="submitted", submitted=time.time())
+    return await transition(uid, user, body.revision, "started", changes, True)
+
+
+@router.put("/{uid}/review")
+async def review(uid: str, body: Review, user: User = staff):
+    if not body.feedback.strip():
+        raise HTTPException(422, "Enter feedback.")
+    changes = {"review": {"score": body.score, "feedback": body.feedback.strip(), "reviewer": user.id}}
+    if body.publish:
+        changes.update(status="published", published=time.time())
+    return await transition(uid, user, body.revision, "submitted", changes)

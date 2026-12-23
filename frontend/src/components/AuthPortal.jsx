@@ -26,7 +26,7 @@ export default function AuthPortal({view,go}){
  return <main className="auth"><button className="plain" onClick={()=>go('home')}><ArrowLeft/> Home</button>
  <section className="card"><span className="eyebrow"><ShieldCheck/> Local account</span>
  <h1>{signup?'Create a candidate account':help?'Account help':'Welcome back'}</h1>
- <p>{signup?'Register for private practice. Staff accounts are created by your administrator.':help?'Ask your administrator for a one-time code. It expires in 15 minutes. After resetting, sign in again.':'Use your account email. Ajna opens your candidate, evaluator or administrator workspace automatically.'}</p>
+ <p>{signup?'Register to receive assessments and practice privately. Staff accounts are created by your administrator.':help?'Ask your administrator for a one-time code. It expires in 15 minutes. After resetting, sign in again.':'Use your account email. Ajna opens your candidate, evaluator or administrator workspace automatically.'}</p>
 
  <form onSubmit={submit}>
  {signup&&<label>Full name<input required name="name" autoComplete="name" maxLength="100"/></label>}

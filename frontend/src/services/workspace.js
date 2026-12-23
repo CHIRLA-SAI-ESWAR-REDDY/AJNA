@@ -1,5 +1,5 @@
 export function navigation(role){
- const pages={admin:['Overview','Users','Activity','Sessions','Reports'],evaluator:['Sessions','Reports'],candidate:['Practice']}
+ const pages={admin:['Overview','Assessments','Users','Activity','Sessions','Reports'],evaluator:['Assessments','Sessions','Reports'],candidate:['Assessments','Practice']}
  return Object.hasOwn(pages,role)?[...pages[role],'Guide','Account']:[]
 }
 export function visibleSessions(rows, reports, filter, text){
