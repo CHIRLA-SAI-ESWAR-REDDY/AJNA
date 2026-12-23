@@ -96,3 +96,15 @@ test('review controls only appear for staff with saved audio',()=>{
  assert.match(renderToStaticMarkup(<Evidence row={row} index={0}/>),/Analyze audio/)
  assert.doesNotMatch(renderToStaticMarkup(<Evidence row={row} index={0} candidate/>),/Analyze audio/)
 })
+import {Transcript} from '../src/components/TranscriptReview'
+test('multilingual review and honest missing confidence',()=>{
+ const data={model:'Whisper tiny',mode:'mixed',text:'hello',patterns:{words:1,fillers:0,repetitions:0},
+   segments:[{text:'hello',start:3,words:[{text:'hello',start:3,end:4,confidence:null}]}],
+   errors:{wer:{percent:100,edits:1,units:1},cer:{percent:20,edits:1,units:5}}}
+ const html=renderToStaticMarkup(<Transcript data={data}/>)
+ assert.match(html,/Mixed languages/)
+ assert.match(html,/Unavailable/)
+ assert.match(html,/Character error rate/)
+ assert.match(html,/00:03/)
+ assert.doesNotMatch(html,/88%|NaN/)
+})

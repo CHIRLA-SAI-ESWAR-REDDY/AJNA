@@ -210,6 +210,11 @@ def test_local_whisper_recording(api):
     with api.socket(f"/ws/interview/{uid}/0?ticket={ticket}") as ws, wave.open(filename) as source:
         assert ws.receive_json()["transcription"]
         assert (source.getframerate(),source.getnchannels(),source.getsampwidth()) == (16000,1,2)
+        import cv2
+        import numpy as np
+        frame = cv2.imencode(".jpg",np.zeros((120,160,3),dtype=np.uint8))[1].tobytes()
+        ws.send_bytes(struct.pack(">BQI",1,1,len(frame))+frame)
+        assert ws.receive_json()["type"] == "telemetry_update"
         while chunk := source.readframes(1600):
             ws.send_bytes(struct.pack(">BQI",2,1,len(chunk))+chunk)
             while ws.receive_json()["type"] != "telemetry_update":
@@ -221,3 +226,23 @@ def test_local_whisper_recording(api):
     run = next(iter(api("amy","GET",path).json()["runs"].values()))
     text = " ".join(s["text"] for s in run["segments"]).lower()
     assert "first" in text and "out" in text, text
+    key = next(iter(api("amy","GET",path).json()["runs"]))
+    url = path+"/audio/"+key+"/transcript"
+    assert api("sam","POST",url,{}).status_code == 404
+    assert api("amy","POST",path+"/advance",{"revision":1}).status_code == 200
+    assert api("amy","POST",url,{}).status_code == 403
+    assert api("jay","POST",url,{}).status_code == 404
+    assert api("sam","POST",url,{"language":"bad"}).status_code == 422
+    response = api("sam","POST",url,{"language":"en"})
+    assert response.status_code==200, response.text
+    data=response.json()
+    assert data["segments"] and "first" in data["text"].lower()
+    for seg in data["segments"]:
+        assert seg["words"]
+        for word in seg["words"]:
+            assert 0 <= word["confidence"] <= 1
+            if word["start"] is not None:
+                assert 0 <= word["start"] < word["end"] <= source.getnframes()/16000+.001
+    matching = api("sam","POST",url,{"language":"en","reference":data["text"]}).json()
+    assert matching["errors"]["wer"]["percent"]==0
+    assert "errors" not in api("pat","POST",url,{"language":"en"}).json()

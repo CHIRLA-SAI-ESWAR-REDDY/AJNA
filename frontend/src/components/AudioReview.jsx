@@ -25,10 +25,10 @@ export function Measurements({data,seek}){
        {clock(Math.floor(start))} · {(end-start).toFixed(2)} s
      </button>)}</div>
    {data.pause_count>data.pauses.length&&<small>Showing the first 100 gaps.</small>}
-   <h4>Transcript estimates</h4>
+   <h4>Live draft estimates</h4>
    {transcript?<p>{transcript.words} words · {value(transcript.wpm,' words/min')} · {transcript.fillers} possible fillers · {transcript.repetitions} consecutive repeated words</p>:
      <p>No recognized words. Speech rate and filler counts are unavailable.</p>}
-   <p>Rate includes pauses and requires three seconds of audio. Filler matching uses a short English phrase list.</p>
+   <p>Rate includes pauses and requires three seconds of audio. Filler matching uses English, Telugu and Hindi phrases. Full transcript review runs separately.</p>
    <details><summary>Signal and voice measurements</summary>
      <dl>{[
        ['Median pitch',data.pitch_hz,' Hz'],['Overall RMS level',data.rms_dbfs,' dBFS'],

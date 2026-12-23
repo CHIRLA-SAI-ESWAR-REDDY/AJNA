@@ -1,3 +1,4 @@
+import TranscriptReview from './TranscriptReview'
 import AudioReview from './AudioReview'
 import {useEffect,useRef,useState} from 'react'
 import {staffFetch} from '../stores/authStore'
@@ -34,6 +35,7 @@ function Playback({id,code}){
    <audio ref={player} controls hidden={!loaded} style={{maxWidth:'100%'}}/>
    {!loaded&&<button type="button" onClick={()=>load()}>Load audio</button>}
    {error&&<p role="alert">{error}</p>}
+   <TranscriptReview id={id} code={code} seek={load}/>
    <AudioReview id={id} code={code} seek={load}/>
  </>
 }
@@ -45,7 +47,7 @@ export function Evidence({row,index,candidate}){
    <strong>{run.closed?'Saved':'Interrupted'} · {(run.counts.samples/16000).toFixed(1)} s audio · {run.counts.frames} frames</strong>
    <p>No face detected in {run.counts.no_face} frames. Multiple faces in {run.counts.multiple}. Check lighting and framing before interpreting these counts.</p>
    {run.vision&&<VisionReview vision={run.vision}/>}
-   <p>{run.segments.map(s=>s.text).join(' ')||(run.asr?'No text recognized.':'Transcription unavailable.')}</p>
+   <p>Live draft · {run.segments.map(s=>s.text).join(' ')||(run.asr?'No text recognized.':'Transcription unavailable.')}</p>
    {!candidate&&run.chunks>0&&<Playback id={row.id} code={code}/>}
  </div>)
 }

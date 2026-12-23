@@ -41,9 +41,9 @@ class TranscriptionSegment(BaseModel):
     text: str
     words: list[dict[str, Any]] = Field(default_factory=list)
     language: str = "en"
-    language_probability: float = 0.99
-    avg_logprob: float = -0.25
-    no_speech_prob: float = 0.02
+    language_probability: float | None = None
+    avg_logprob: float | None = None
+    no_speech_prob: float | None = None
     start: float = 0.0
     end: float = 0.0
     speaker: str = "CANDIDATE"
