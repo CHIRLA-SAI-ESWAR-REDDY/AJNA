@@ -5,9 +5,10 @@ import logging
 import time
 import wave
 from types import SimpleNamespace
+from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Response, WebSocket, WebSocketDisconnect
-from pydantic import Field
+from pydantic import BaseModel, Field
 from pymongo import ReturnDocument
 
 from ...core.auth.security import create_ws_ticket, consume_ws_ticket
@@ -246,7 +247,7 @@ async def audio_analysis(uid: str, key: str, response: Response, refresh: bool =
     run = await submitted_run(uid, key, user)
     cache = get_database().audio_reviews
     async with analysis_lock:
-        query = {"_id": key, "assignment": uid, "version": 1}
+        query = {"_id": key, "assignment": uid, "version": 2}
         saved = await cache.find_one(query)
         if saved and not refresh:
             return saved["metrics"]
@@ -258,3 +259,39 @@ async def audio_analysis(uid: str, key: str, response: Response, refresh: bool =
             raise HTTPException(503, "Analysis failed. Audio playback remains available.") from exc
         await cache.replace_one({"_id":key}, {**query, "metrics":metrics}, upsert=True)
         return metrics
+
+
+class TranscriptRequest(BaseModel):
+    language: Literal["auto","en","te","hi","mixed"] = "auto"
+    refresh: bool = False
+    reference: str | None = Field(default=None,max_length=20000)
+
+
+@router.post("/api/assignments/{uid}/audio/{key}/transcript")
+async def transcript_review(uid: str, key: str, body: TranscriptRequest,
+                            response: Response, user: User = staff):
+    from ...core.speech.review import compare, transcribe
+
+    response.headers["Cache-Control"] = "no-store"
+    run = await submitted_run(uid,key,user)
+    cache = get_database().transcript_reviews
+    query = {"_id":f"{key}:{body.language}", "assignment":uid, "version":1}
+    async with analysis_lock:
+        saved = await cache.find_one(query)
+        if saved and not body.refresh:
+            result = saved["transcript"]
+        else:
+            pcm = await read_pcm(key,run)
+            try:
+                result = await asyncio.to_thread(transcribe,pcm,body.language)
+            except Exception as exc:
+                log.warning("Offline transcript failed (%s)",type(exc).__name__)
+                raise HTTPException(503,"Multilingual Whisper unavailable. Check the local tiny model.") from exc
+            await cache.replace_one({"_id":query["_id"]},{**query,"transcript":result},upsert=True)
+    if body.reference is not None:
+        try:
+            scores = await asyncio.to_thread(compare,body.reference,result["text"])
+        except ValueError as exc:
+            raise HTTPException(422,str(exc)) from exc
+        return {**result,"errors":scores}
+    return result

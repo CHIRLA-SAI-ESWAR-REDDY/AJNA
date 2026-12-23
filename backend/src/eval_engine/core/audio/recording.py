@@ -1,7 +1,6 @@
 """Offline measurements for submitted 16 kHz mono PCM. No speaker identification."""
 import logging
 import os
-import re
 from pathlib import Path
 
 import numpy as np
@@ -106,12 +105,13 @@ def features(audio):
 
 
 def transcript_metrics(text, seconds):
-    words = re.findall(r"[^\W_]+(?:['’][^\W_]+)*",text.lower())
-    if not words:
+    from ..speech.review import patterns
+    result = patterns(text)
+    count = result["words"]
+    if not count:
         return None
-    fillers = re.findall(r"\b(?:um+|uh+|erm+|you know|sort of|kind of)\b"," ".join(words))
-    return dict(words=len(words), wpm=round(60*len(words)/seconds) if seconds>=3 else None,
-                fillers=len(fillers), repetitions=sum(a==b for a,b in zip(words,words[1:])))
+    return dict(words=count, wpm=round(60*count/seconds) if seconds>=3 else None,
+                fillers=result["fillers"], repetitions=result["repetitions"])
 
 
 def speaker_summary(turns):

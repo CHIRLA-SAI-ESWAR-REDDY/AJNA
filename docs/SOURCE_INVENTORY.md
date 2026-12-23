@@ -51,6 +51,7 @@ Static imports from the API and React entry points include conditional imports. 
 | backend/src/eval_engine/core/speech/asr_transcriber.py | Found | fallback, model |
 | backend/src/eval_engine/core/speech/disfluency_detector.py | Found | — |
 | backend/src/eval_engine/core/speech/rate_analyzer.py | Found | — |
+| backend/src/eval_engine/core/speech/review.py | Found | model |
 | backend/src/eval_engine/core/speech/speech_engine.py | Found | — |
 | backend/src/eval_engine/core/vision/__init__.py | Found | — |
 | backend/src/eval_engine/core/vision/adaptive_sampler.py | Found | — |
@@ -119,6 +120,7 @@ Static imports from the API and React entry points include conditional imports. 
 | frontend/src/components/StateEstimationInstrument.jsx | Untraced | — |
 | frontend/src/components/TemporalTimeline.jsx | Untraced | — |
 | frontend/src/components/TitleBar.jsx | Found | — |
+| frontend/src/components/TranscriptReview.jsx | Found | — |
 | frontend/src/components/VisionReview.jsx | Found | — |
 | frontend/src/components/WorkspaceHeader.jsx | Untraced | preview |
 | frontend/src/hooks/useMediaCapture.js | Untraced | sample, fallback |

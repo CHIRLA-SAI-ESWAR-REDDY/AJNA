@@ -130,3 +130,8 @@ dialog::backdrop{background:#09153299;backdrop-filter:blur(3px)}
 .audio-review dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(190px,100%),1fr));gap:12px}
 .audio-review dd{margin:6px 0;font-weight:650}
 .audio-review .row{max-height:170px;overflow:auto}
+
+.transcript-lines{max-height:22rem;overflow:auto;padding:8px;background:var(--surface);border-radius:10px}
+.transcript-lines .row{gap:6px;margin-bottom:8px}
+.transcript-lines .row button{display:grid;gap:3px;padding:6px 10px}
+.transcript-lines small{font-weight:400}

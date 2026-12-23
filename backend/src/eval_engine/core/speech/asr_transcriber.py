@@ -70,28 +70,16 @@ class ASRTranscriber:
                                     "word": word_clean,
                                     "start": round(self.time_offset + w.start, 2),
                                     "end": round(self.time_offset + w.end, 2),
-                                    "confidence": round(w.probability, 3)
+                                    "confidence": round(w.probability, 3) if getattr(w, "probability", None) is not None else None
                                 })
-
-                    if not words_list:
-                        raw_words = raw_text.split()
-                        seg_dur = max(0.2, (seg.end - seg.start) if hasattr(seg, 'end') and seg.end > seg.start else 1.0)
-                        w_step = seg_dur / max(1, len(raw_words))
-                        for i, rw in enumerate(raw_words):
-                            words_list.append({
-                                "word": rw,
-                                "start": round(self.time_offset + (seg.start if hasattr(seg, 'start') else 0.0) + i * w_step, 2),
-                                "end": round(self.time_offset + (seg.start if hasattr(seg, 'start') else 0.0) + (i + 1) * w_step, 2),
-                                "confidence": 0.88
-                            })
 
                     segment_obj = TranscriptionSegment(
                         text=raw_text,
                         words=words_list,
                         language=info.language if hasattr(info, 'language') else "en",
-                        language_probability=round(info.language_probability, 3) if hasattr(info, 'language_probability') else 0.99,
-                        avg_logprob=round(seg.avg_logprob, 3) if hasattr(seg, 'avg_logprob') else -0.2,
-                        no_speech_prob=round(seg.no_speech_prob, 3) if hasattr(seg, 'no_speech_prob') else 0.01,
+                        language_probability=round(info.language_probability, 3) if getattr(info, "language_probability", None) is not None else None,
+                        avg_logprob=round(seg.avg_logprob, 3) if getattr(seg, "avg_logprob", None) is not None else None,
+                        no_speech_prob=round(seg.no_speech_prob, 3) if getattr(seg, "no_speech_prob", None) is not None else None,
                         start=round(self.time_offset + (seg.start if hasattr(seg, 'start') else 0.0), 2),
                         end=round(self.time_offset + (seg.end if hasattr(seg, 'end') else duration), 2),
                         speaker="CANDIDATE"

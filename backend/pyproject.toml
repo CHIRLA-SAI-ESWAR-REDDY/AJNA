@@ -17,7 +17,7 @@ dependencies = [
     "numpy>=1.26.0",
     "opencv-python-headless>=4.10.0",
     "PyJWT>=2.8,<3", "bcrypt>=4", "motor>=3.6,<4", "pymongo>=4.9,<5",
-    "scipy", "scikit-learn", "email-validator"
+    "regex", "scipy", "scikit-learn", "email-validator"
 ]
 
 [project.optional-dependencies]
