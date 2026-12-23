@@ -1,4 +1,5 @@
 import {useEffect,useState} from 'react'
+import {Overview,QuestionReview,PublishedReport} from './InterviewReport'
 import {Consent,Coaching} from './Coaching'
 import AnswerReview from './AnswerReview'
 import Interview,{Evidence} from './Interview'
@@ -64,10 +65,19 @@ export function Attempt({row,candidate,now,change,markDirty}){
  function submit(event){
    event.preventDefault()
    const final=event.nativeEvent.submitter?.value==='final'
-   if(final&&!window.confirm(writing?'Submit all answers? You cannot edit them afterwards.':'Publish this result? The candidate will see it immediately and it cannot be edited.'))return
    const form=new FormData(event.currentTarget)
+   const items=live&&reviewing?row.questions.map((_,i)=>({rating:form.get('rating'+i)||null,comment:form.get('comment'+i)||''})):undefined
+   if(final&&items){
+     const missing=items.findIndex(q=>!q.rating||!q.comment.trim())
+     if(missing>=0){
+       window.alert('Complete the rating and feedback for question '+(missing+1)+'.')
+       event.currentTarget.elements.namedItem((items[missing].rating?'comment':'rating')+missing)?.focus()
+       return
+     }
+   }
+   if(final&&!window.confirm(writing?'Submit all answers? You cannot edit them afterwards.':'Publish this result? The candidate will see it immediately and it cannot be edited.'))return
    if(writing)change('answers',{answers:form.getAll('answer'),submit:final})
-   else change('review',{feedback:form.get('feedback'),score:Number(form.get('score')),publish:final})
+   else change('review',{items,feedback:form.get('feedback'),score:Number(form.get('score')),publish:final})
  }
  return <article className="card">
    <span className="pill">{state}</span><h2>{row.title}</h2>
@@ -79,21 +89,24 @@ export function Attempt({row,candidate,now,change,markDirty}){
    {candidate&&row.status==='submitted'&&<p>Submitted {date(row.submitted)}. Your evaluator has yet to publish feedback.</p>}
    {row.status==='published'&&<section className="notice"><h2>Score · {row.review.score}/100</h2>
      <p className="response">{row.review.feedback}</p><small>Published {date(row.published)}</small></section>}
+   {live&&!candidate&&['submitted','published'].includes(row.status)&&<Overview id={row.id}/>}
+   {live&&row.status==='published'&&<PublishedReport row={row}/>}
    {candidate&&row.status!=='published'&&<Consent row={row}/>}
    <form onSubmit={submit}>
      {row.questions?.map((question,i)=><section key={i}>
-       <h3>{i+1}. {question}</h3>
+       <h3 tabIndex={-1} id={'answer-'+(i+1)}>{i+1}. {question}</h3>
        {live?<Evidence row={row} index={i} candidate={candidate}/>:showEditor?<label>Answer {i+1}<textarea readOnly={!writing} rows="5" name="answer" maxLength="10000" defaultValue={row.answers?.[i]||''}/></label>:
         <p className="response">{row.answers?.[i]||'No submitted answer yet.'}</p>}
        {reviewing&&<Coaching row={row} index={i} append={append}/>}
        {!candidate&&['submitted','published'].includes(row.status)&&<AnswerReview id={row.id} index={i} live={live}/>}
+       {live&&reviewing&&<QuestionReview row={row} index={i}/>}
      </section>)}
      {writing&&<p>{row.saved?'Last saved '+date(row.saved):'Save a draft before leaving. Drafts are not submitted automatically.'}</p>}
      {reviewing&&<>
        <h2>Evaluate submission</h2>
        <label>Score out of 100<input type="number" min="0" max="100" name="score" required defaultValue={row.review?.score}/></label>
        <label>Feedback<textarea name="feedback" required maxLength="5000" rows="5" value={feedback} onChange={e=>setFeedback(e.target.value)}/></label>
-       <p>Only published feedback is visible to the candidate.</p>
+       <p>The candidate sees published ratings, score and feedback. Private notes stay with staff.</p>
      </>}
      {(writing||reviewing)&&<div className="row">
        <button value="draft">Save draft</button>

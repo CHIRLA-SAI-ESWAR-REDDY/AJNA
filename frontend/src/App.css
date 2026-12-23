@@ -142,3 +142,8 @@ dialog::backdrop{background:#09153299;backdrop-filter:blur(3px)}
 .fusion-list{max-height:26rem;overflow:auto;overscroll-behavior:contain}
 .fusion-list article{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px;margin:10px 0}
 .fusion-list article p{margin:6px 0;overflow-wrap:anywhere}
+
+.summary-row{padding:14px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
+.summary-row p{margin:5px 0}
+.assessments h3[id]{scroll-margin-top:90px}
+.assessments progress{accent-color:var(--accent)}

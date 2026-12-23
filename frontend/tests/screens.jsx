@@ -150,3 +150,28 @@ test('reviewer can inspect evidence before inserting a suggestion',()=>{
  assert.match(html,/FIFO queue/)
  assert.match(html,/Add to editable feedback/)
 })
+
+import {Summary} from '../src/components/InterviewReport'
+test('live report separates review and publication',()=>{
+ const row={id:'example',mode:'live',status:'submitted',questions:['First','Second'],runs:{}}
+ const staff=renderToStaticMarkup(<Attempt row={row} candidate={false}/>)
+ assert.match(staff,/Interview overview/)
+ assert.match(staff,/rating1/)
+ assert.match(staff,/Insufficient evidence/)
+ assert.doesNotMatch(staff,/Download report/)
+ const waiting=renderToStaticMarkup(<Attempt row={row} candidate/>)
+ assert.doesNotMatch(waiting,/Interview overview|rating1|Download report/)
+ row.status='published'
+ row.review={score:80,feedback:'Overall',items:[{rating:'Strong',comment:'Specific example'},{rating:'Needs work',comment:'Explain more'}]}
+ const result=renderToStaticMarkup(<Attempt row={row} candidate/>)
+ assert.match(result,/Download report/)
+ assert.match(result,/Specific example/)
+ assert.doesNotMatch(result,/Private review/)
+})
+test('overview displays coverage without inventing analysis',()=>{
+ const html=renderToStaticMarkup(<Summary data={{total:1,recorded:0,seconds:1,questions:[{
+  number:1,clips:1,interrupted:1,frames:2,seconds:1,no_face:0,multiple:0,analyzed:0,transcripts:0
+ }]}}/>)
+ assert.match(html,/Check capture/)
+ assert.doesNotMatch(html,/gaps in analyzed clips|NaN|undefined/)
+})

@@ -202,6 +202,31 @@ def test_live_capture(api):
         assert api("pat","POST",analysis+"?refresh=true").status_code == 200
         assert wav.startswith(b"RIFF") and wav[44:] == audio
 
+    assert api("amy","GET",path+"/overview").status_code==403
+    assert api("jay","GET",path+"/overview").status_code==404
+    summary = api("sam","GET",path+"/overview").json()
+    assert summary["recorded"]==2 and summary["seconds"]==1.5
+    assert summary["questions"][0]["analyzed"]==2
+    assert summary["questions"][1]["outcome"]=="recorded"
+    report = path+"/interview-report"
+    assert api("amy","GET",report).status_code==404
+    review = dict(revision=row["revision"],feedback="Overall feedback",score=82,publish=True)
+    assert api("sam","PUT",path+"/review",review).status_code==422
+    review.update(items=[dict(rating="Strong",comment="Clear reasoning"),{}],publish=False)
+    saved = api("sam","PUT",path+"/review",review).json()
+    assert saved["review"]["items"][0]["rating"]=="Strong"
+    assert "review" not in api("amy","GET",path).json()
+    review.update(revision=saved["revision"],publish=True)
+    assert api("sam","PUT",path+"/review",review).status_code==422
+    review["items"][1]=dict(rating="Satisfactory",comment="Add detail")
+    assert api("sam","PUT",path+"/review",review).status_code==200
+    assert api("sam","PUT",path+"/review",review).status_code==409
+    assert api("ben","GET",report).status_code==404
+    published = api("amy","GET",report).json()
+    assert published["questions"][1]["feedback"]=="Add detail"
+    assert published["score"]==82 and len(published["questions"])==2
+    assert not {"runs","decision","reviewer","email","reference"} & published.keys()
+
 
 def test_local_whisper_recording(api):
     import os

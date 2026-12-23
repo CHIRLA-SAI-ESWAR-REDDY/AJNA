@@ -39,7 +39,13 @@ class Responses(Revision):
     submit: bool = False
 
 
+class QuestionFeedback(BaseModel):
+    rating: Literal["Strong","Satisfactory","Needs work","Insufficient evidence"] | None = None
+    comment: str = Field(default="",max_length=1500)
+
+
 class Review(Revision):
+    items: list[QuestionFeedback] | None = Field(default=None,max_length=20)
     score: int = Field(ge=0, le=100, strict=True)
     feedback: str = Field(min_length=1, max_length=5000)
     publish: bool = False
@@ -154,7 +160,22 @@ async def answer(uid: str, body: Responses, user: User = candidate):
 async def review(uid: str, body: Review, user: User = staff):
     if not body.feedback.strip():
         raise HTTPException(422, "Enter feedback.")
+    from .interview_report import evidence
+    row = await collection().find_one({"id":uid,**scope(user),"revision":body.revision,"status":"submitted"})
+    if not row:
+        raise HTTPException(409,"Submission changed or unavailable. Reopen the assignment.")
     changes = {"review": {"score": body.score, "feedback": body.feedback.strip(), "reviewer": user.id}}
+    if row.get("mode")=="live":
+        if body.items is None or len(body.items)!=len(row["questions"]):
+            raise HTTPException(422,"Review each interview question before saving.")
+        items = []
+        for i,item in enumerate(body.items):
+            if body.publish and (not item.rating or not item.comment.strip()):
+                raise HTTPException(422,f"Add a rating and feedback for question {i+1}.")
+            if item.rating and item.rating!="Insufficient evidence" and not evidence(row,i)[1]:
+                raise HTTPException(422,f"Mark question {i+1} as insufficient evidence.")
+            items.append(dict(rating=item.rating,comment=item.comment.strip()))
+        changes["review"]["items"] = items
     if body.publish:
         changes.update(status="published", published=time.time())
     return await transition(uid, user, body.revision, "submitted", changes)
@@ -316,3 +337,23 @@ async def coaching(uid: str,index: int,body: CoachingRequest,response: Response,
     if not await collection().find_one(query,{"id":1}):
         raise HTTPException(409,"Consent or submission changed. Draft discarded.")
     return dict(draft=draft,model=engine.model,language=body.language,evidence=evidence)
+
+
+@router.get("/{uid}/interview-report")
+async def interview_report(uid: str,response: Response,user: User = Depends(get_current_user)):
+    from .interview_report import public_report
+    response.headers["Cache-Control"]="no-store"
+    row = await lookup(uid,user)
+    if row.get("mode")!="live" or row["status"]!="published":
+        raise HTTPException(404,"No published interview report.")
+    return public_report(row)
+
+
+@router.get("/{uid}/overview")
+async def interview_overview(uid: str,response: Response,user: User = staff):
+    from .interview_report import overview
+    response.headers["Cache-Control"]="no-store"
+    row = await lookup(uid,user)
+    if row.get("mode")!="live" or row["status"] not in ("submitted","published"):
+        raise HTTPException(404,"No submitted interview.")
+    return await overview(row)
