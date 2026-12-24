@@ -7,6 +7,7 @@ from uuid import uuid4
 
 import cv2
 import numpy as np
+from ...config import settings
 from fastapi import APIRouter, HTTPException, WebSocket, WebSocketDisconnect
 
 from .auth import check_session_access
@@ -41,7 +42,8 @@ class StreamSession:
 
     def load(self):
         self.detector = cv2.CascadeClassifier(cv2.data.haarcascades + 'haarcascade_frontalface_default.xml')
-        self.speech = SpeechEngine()
+        self.speech = (SpeechEngine(model_size="tiny") if getattr(self, "speech_language", None) in ("hi", "te")
+                       else SpeechEngine())
         self.semantic = SemanticAnalyzer() if self.config.reference_answer else None
 
     async def start(self):
@@ -204,7 +206,7 @@ async def websocket_endpoint(
 ):
     headers = getattr(websocket, 'headers', None)
     from collections.abc import Mapping
-    if isinstance(headers, Mapping) and headers.get('origin') not in (None, 'http://localhost:5173', 'http://127.0.0.1:5173'):
+    if isinstance(headers, Mapping) and headers.get('origin') not in (None, *settings.cors_origins):
         await websocket.close(code=1008)
         return
     data = consume_ws_ticket(ticket, session_id) if ticket else None

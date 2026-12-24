@@ -50,7 +50,8 @@ def main():
     mode.add_argument("--check", action="store_true", help="Check app imports and web assets without starting services")
     mode.add_argument("--check-models", action="store_true", help="Check optional offline models separately")
     mode.add_argument("--setup", action="store_true", help="Install core dependencies and exit")
-    mode.add_argument("--install-models", action="store_true", help="Install optional capture packages and exit")
+    mode.add_argument("--install-models", action="store_true", help="Install speech, NLP, vision and acoustic packages without weights")
+    mode.add_argument("--install-speaker", action="store_true", help="Install optional speaker pipeline dependencies without weights")
     mode.add_argument("--create-admin", action="store_true", help="Provision a local administrator")
     mode.add_argument("--check-coaching", action="store_true", help="Test local Ollama with synthetic text")
     args = parser.parse_args()
@@ -67,12 +68,16 @@ def main():
         print("MongoDB executable found. Live connectivity is checked on launch.")
         return
     home.mkdir(exist_ok=True, parents=True)
-    if not py.is_file() or args.setup or args.install_models:
+    install = args.setup or args.install_models or args.install_speaker
+    if not py.is_file() or install:
         if not py.is_file():
             run(sys.executable, "-m", "venv", home/"venv")
-        run(py, "-m", "pip", "install", ".[dev,capture]" if args.install_models else ".[dev]", cwd=back)
+        extras = "dev,capture,nlp,vision,acoustics" if args.install_models else "dev,diarization" if args.install_speaker else "dev"
+        run(py, "-m", "pip", "install", f".[{extras}]", cwd=back)
         run(py, "-m", "pip", "check")
-        if args.setup or args.install_models:
+        if args.install_models or args.install_speaker:
+            print("Packages installed. See models/README.md for required offline weights and configuration.")
+        if install:
             return
     run(py, "-B", root/"check_runtime.py")
     for port in (8000,5173,27027):

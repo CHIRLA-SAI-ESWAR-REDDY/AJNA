@@ -126,7 +126,7 @@ class VisionEngine(BaseEngine):
         events = self.temporal_extractor.update(frame_data)
         if self.event_bus:
             for event in events:
-                self.event_bus.publish('vision_event', event)
+                self.event_bus.emit(event, "vision")
                 
         motion_detected = False
         if head_pose and (abs(head_pose.yaw_velocity) > 10 or abs(head_pose.pitch_velocity) > 10):

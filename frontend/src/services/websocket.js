@@ -1,9 +1,10 @@
+import {socketOrigin} from './origin.js'
 import ReconnectingWebSocket from 'reconnecting-websocket';
 
 import { packPacket } from './packet.js';
 
 export class MultimodalStreamService {
-  constructor(baseUrl = 'ws://localhost:8000') {
+  constructor(baseUrl = socketOrigin) {
     this.baseUrl = baseUrl;
     this.ws = null;
     this.messageHandlers = new Set();

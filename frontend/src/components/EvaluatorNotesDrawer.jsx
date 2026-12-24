@@ -1,3 +1,4 @@
+import {apiOrigin} from '../services/origin.js'
 import { staffFetch } from '../stores/authStore';
 import React, { useState, useEffect } from 'react';
 import { FileText, Send, X, Clock, Tag, Check, MessageSquare } from 'lucide-react';
@@ -15,7 +16,7 @@ export default function EvaluatorNotesDrawer({ sessionId, duration, isOpen, onCl
   useEffect(() => {
     const fetchNotes = async () => {
       try {
-        const res = await staffFetch(`http://localhost:8000/api/sessions/${sessionId}/notes`);
+        const res = await staffFetch(`${apiOrigin}/api/sessions/${sessionId}/notes`);
         if (res.ok) {
           const data = await res.json();
           setNotes(data.notes || []);
@@ -40,7 +41,7 @@ export default function EvaluatorNotesDrawer({ sessionId, duration, isOpen, onCl
     };
 
     try {
-      const res = await staffFetch(`http://localhost:8000/api/sessions/${sessionId}/notes`, {
+      const res = await staffFetch(`${apiOrigin}/api/sessions/${sessionId}/notes`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(newNote)

@@ -1,3 +1,4 @@
+import {apiOrigin} from '../services/origin.js'
 import {useState} from 'react'
 import {staffFetch} from '../stores/authStore'
 
@@ -5,6 +6,7 @@ export function Findings({data}){
  const r=data.result
  return <section className="findings">
    <h4>Concept review</h4>
+   {r.transcription_check&&<p role="note">{r.transcription_check}</p>}
    {r.model?<><p>{r.model} · Cosine similarity from −1 to 1. Higher values indicate closer meaning. They do not establish correctness.</p>
    <div className="row">
      <span>Reference · <b>{r.similarity}</b></span>
@@ -38,7 +40,7 @@ export default function AnswerReview({id,index,live}){
    setBusy(true)
    setError('')
    try{
-     const response=await staffFetch('http://localhost:8000/api/assignments/'+id+'/answers/'+index+'/review',{
+     const response=await staffFetch(apiOrigin+'/api/assignments/'+id+'/answers/'+index+'/review',{
        method,headers:{'Content-Type':'application/json'},body:JSON.stringify(body)
      })
      const result=await response.json()

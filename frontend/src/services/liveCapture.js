@@ -1,3 +1,4 @@
+import {socketOrigin} from './origin.js'
 import { packPacket } from './packet.js';
 
 export function liveCapture(id, video, getTicket, receive, status, useCamera = true, endpoint = '/ws/') {
@@ -31,7 +32,7 @@ export function liveCapture(id, video, getTicket, receive, status, useCamera = t
       const ticket = await getTicket(id);
       if (ended) return;
       if (!ticket) return stop('Cannot authorize stream. Check login and session access.');
-      const socket = new WebSocket('ws://localhost:8000' + endpoint +
+      const socket = new WebSocket(socketOrigin + endpoint +
         (endpoint.includes('?')?'&':'?') + new URLSearchParams({ ticket }));
       ws = socket;
       timeout = setTimeout(() => socket.close(), 60000);
@@ -92,7 +93,12 @@ export function liveCapture(id, video, getTicket, receive, status, useCamera = t
         canvas.width = video.videoWidth;
         canvas.height = video.videoHeight;
         const draw = canvas.getContext('2d');
+        let lastFrame = 0
         frames = setInterval(() => {
+          const interval=endpoint.startsWith('/ws/exam/')?400:200
+          const now=performance.now()
+          if(now-lastFrame<(ws?.bufferedAmount>128000?1000:interval)-10)return
+          lastFrame=now
           if (!ready || pending || video.readyState < 2) return;
           pending = true;
           const source = ws;

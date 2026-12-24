@@ -24,6 +24,8 @@ export function ProgressTable({sessions}){
    {session.tasks.map(t=><article className="summary-row" key={t.task}>
      <strong>{t.task}</strong>
      <p>{t.seconds==null?'Recording unavailable':t.seconds+' s recorded'} · {t.wpm==null?'Pace unavailable':t.words+' words · '+t.wpm+' words/min'}</p>
+     {t.distinct!=null&&<p>{t.distinct} distinct words | {t.fillers} possible fillers</p>}
+     {t.active!=null?<p>{t.active} s active | {t.gaps} internal gaps {t.active_wpm!=null&&' | '+t.active_wpm+' words per active minute'}</p>:<p>Activity and gap measurements unavailable.</p>}
      <p>Pronunciation · {t.pronunciation||'Pending review'}</p>
    </article>)}
  </section>)}</>
@@ -43,7 +45,7 @@ export function Communication({row,request,candidate}){
    <h3>Communication progress</h3>
    <p>Current assessment and up to four earlier published attempts with the same evaluator, languages and prompts.</p>
    <p>Pace estimates include pauses. Transcription errors and language differences affect word counts. Compare each task with its earlier attempts.</p>
-   {!candidate&&<p>Run the full transcript for every clip in the specified language, then refresh. Interrupted captures leave pace unavailable.</p>}
+   {!candidate&&<p>Run audio analysis and the full transcript for every clip in the specified language, then refresh. Interrupted captures leave pace unavailable.</p>}
    <button type="button" onClick={()=>{setError('');setReload(n=>n+1)}}>Refresh progress</button>
    {error?<p role="alert">{error}</p>:sessions.length?<ProgressTable sessions={sessions}/>:<p>Loading progress...</p>}
  </section>

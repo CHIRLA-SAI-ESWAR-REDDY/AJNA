@@ -12,8 +12,10 @@ Static imports from the API and React entry points include conditional imports. 
 | backend/src/eval_engine/api/routes/admin.py | Found | — |
 | backend/src/eval_engine/api/routes/assignments.py | Found | — |
 | backend/src/eval_engine/api/routes/auth.py | Found | — |
+| backend/src/eval_engine/api/routes/exam_monitor.py | Found | model |
 | backend/src/eval_engine/api/routes/interview_report.py | Found | — |
 | backend/src/eval_engine/api/routes/interviews.py | Found | — |
+| backend/src/eval_engine/api/routes/observations.py | Found | — |
 | backend/src/eval_engine/api/routes/reports.py | Found | — |
 | backend/src/eval_engine/api/routes/sessions.py | Found | — |
 | backend/src/eval_engine/api/routes/websocket.py | Found | model |
@@ -33,7 +35,7 @@ Static imports from the API and React entry points include conditional imports. 
 | backend/src/eval_engine/core/evidence/event_detector.py | Untraced | — |
 | backend/src/eval_engine/core/evidence/evidence_engine.py | Untraced | — |
 | backend/src/eval_engine/core/fusion/__init__.py | Found | — |
-| backend/src/eval_engine/core/fusion/attention_review.py | Untraced | — |
+| backend/src/eval_engine/core/fusion/attention_review.py | Found | — |
 | backend/src/eval_engine/core/fusion/kalman_smoother.py | Found | — |
 | backend/src/eval_engine/core/fusion/multimodal_fusion.py | Found | random, fallback |
 | backend/src/eval_engine/core/fusion/probabilistic_state.py | Found | fixed trend |
@@ -78,6 +80,7 @@ Static imports from the API and React entry points include conditional imports. 
 | backend/src/eval_engine/events/__init__.py | Found | — |
 | backend/src/eval_engine/events/event_bus.py | Found | — |
 | backend/src/eval_engine/events/event_types.py | Found | — |
+| backend/src/eval_engine/governance.py | Found | — |
 | backend/src/eval_engine/main.py | Found | — |
 | backend/src/eval_engine/models/__init__.py | Found | — |
 | backend/src/eval_engine/models/evidence.py | Found | — |
@@ -111,17 +114,22 @@ Static imports from the API and React entry points include conditional imports. 
 | frontend/src/components/Coaching.jsx | Found | — |
 | frontend/src/components/CommandBar.jsx | Untraced | — |
 | frontend/src/components/CommandPalette.jsx | Untraced | — |
+| frontend/src/components/Communication.jsx | Found | — |
 | frontend/src/components/EngineStatusIndicator.jsx | Untraced | — |
 | frontend/src/components/EvaluatorCockpit.jsx | Untraced | — |
 | frontend/src/components/EvaluatorNotesDrawer.jsx | Untraced | — |
 | frontend/src/components/EvaluatorRubricModal.jsx | Untraced | — |
 | frontend/src/components/EvidenceFeed.jsx | Untraced | — |
+| frontend/src/components/Exam.jsx | Found | — |
+| frontend/src/components/ExamMonitor.jsx | Found | — |
 | frontend/src/components/FusionRadar.jsx | Untraced | — |
+| frontend/src/components/Governance.jsx | Found | — |
 | frontend/src/components/Interview.jsx | Found | — |
 | frontend/src/components/InterviewReport.jsx | Found | — |
 | frontend/src/components/modes.js | Found | — |
 | frontend/src/components/PerceptionSurface.jsx | Untraced | sample |
 | frontend/src/components/ReportModal.jsx | Untraced | — |
+| frontend/src/components/Reports.jsx | Found | — |
 | frontend/src/components/ReviewTimeline.jsx | Found | — |
 | frontend/src/components/SessionDossiers.jsx | Found | — |
 | frontend/src/components/SessionReview.jsx | Found | — |
@@ -137,6 +145,7 @@ Static imports from the API and React entry points include conditional imports. 
 | frontend/src/main.jsx | Found | — |
 | frontend/src/services/evidence.js | Found | — |
 | frontend/src/services/liveCapture.js | Found | — |
+| frontend/src/services/origin.js | Found | — |
 | frontend/src/services/packet.js | Found | — |
 | frontend/src/services/websocket.js | Untraced | — |
 | frontend/src/services/workspace.js | Found | — |

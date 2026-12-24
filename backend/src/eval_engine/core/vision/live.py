@@ -160,8 +160,14 @@ class CameraReview:
             gray = cv2.resize(gray,None,fx=scale,fy=scale)
         mean, contrast = float(gray.mean()), float(gray.std())
         boxes = self.detector.detectMultiScale(gray,1.1,5,minSize=(40,40))
+        # Keep original detections. Retry a missed frame with contrast normalization.
+        enhanced = False
+        if not len(boxes) and contrast >= 6:
+            normalized = cv2.equalizeHist(gray)
+            boxes = self.detector.detectMultiScale(normalized,1.07,6,minSize=(28,28))
+            enhanced = bool(len(boxes))
         n = len(boxes)
-        signals = {"face_count":n,"brightness":round(mean)}
+        signals = {"face_count":n,"brightness":round(mean),"enhanced":enhanced}
         if contrast < 6:
             state = "Low detail or covered lens"
         elif mean < 45:

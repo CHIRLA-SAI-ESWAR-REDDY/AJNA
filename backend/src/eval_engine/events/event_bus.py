@@ -21,6 +21,15 @@ class EventBus:
         if handler in self._handlers[type_str]:
             self._handlers[type_str].remove(handler)
 
+    def emit(self, name, source):
+        event = EngineEvent(type=EventType(name), source=source)
+        try:
+            loop = asyncio.get_running_loop()
+        except RuntimeError:
+            asyncio.run(self.publish(event))
+        else:
+            loop.create_task(self.publish(event))
+
     async def publish(self, event: EngineEvent) -> None:
         self._history.append(event)
         if len(self._history) > self._max_history:
@@ -32,7 +41,7 @@ class EventBus:
         for handler in handlers:
             try:
                 if asyncio.iscoroutinefunction(handler):
-                    asyncio.create_task(handler(event))
+                    await handler(event)
                 else:
                     handler(event)
             except Exception as e:

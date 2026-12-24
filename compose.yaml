@@ -1,0 +1,40 @@
+services:
+  mongo:
+    image: mongo:8
+    volumes:
+      - records:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+  api:
+    build:
+      context: .
+      target: api
+    environment:
+      MONGODB_URI: mongodb://mongo:27017
+      MONGODB_DB_NAME: ajna_local
+      CORS_ORIGINS: '["https://localhost:8443"]'
+    depends_on:
+      mongo:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health',timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+  web:
+    build:
+      context: .
+      target: web
+    ports:
+      - "127.0.0.1:8443:443"
+    volumes:
+      - certificates:/data
+    depends_on:
+      api:
+        condition: service_healthy
+volumes:
+  records:
+  certificates:

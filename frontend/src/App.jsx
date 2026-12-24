@@ -1,3 +1,4 @@
+import {apiOrigin} from './services/origin.js'
 import {useEffect,useState} from 'react'
 import {Users,Activity,ArrowRight, Sun,Moon,LogOut,UserRound,LayoutDashboard,ClipboardList,BookOpen, Settings2,FileText,Mic} from 'lucide-react'
 import {Account,People} from './components/Accounts'
@@ -73,7 +74,7 @@ export default function App(){
    if(!verifying)return
    const controller=new AbortController()
    const timeout=setTimeout(()=>{controller.abort();setOffline(true);setVerifying(false)},10000)
-   staffFetch('http://localhost:8000/api/auth/me',{signal:controller.signal})
+   staffFetch(apiOrigin+'/api/auth/me',{signal:controller.signal})
     .then(async r=>{
       if(controller.signal.aborted)return
       if([401,403].includes(r.status)){logout();setView('login')}

@@ -1,3 +1,4 @@
+import {apiOrigin} from '../services/origin.js'
 import {History,ReportTools} from './Reports'
 import {Communication,SpeechTasks,taskLabel} from './Communication'
 import {Bank,Exam,Timeline} from './Exam'
@@ -11,7 +12,7 @@ import {staffFetch} from '../stores/authStore'
 const date=value=>new Date(value*1000).toLocaleString()
 const epoch=value=>new Date(value).getTime()/1000
 async function request(path='',method='GET',body){
- const r=await staffFetch('http://localhost:8000/api/assignments'+path,{
+ const r=await staffFetch(apiOrigin+'/api/assignments'+path,{
    method,headers:{'Content-Type':'application/json'},body:JSON.stringify(body)
  })
  return r.json()
@@ -97,7 +98,7 @@ export function Attempt({row,candidate,now,change,markDirty}){
    <span className="pill">{state}</span><h2>{row.title}</h2>
    <p>{candidate?'Evaluator · '+row.evaluator:row.email}</p>
    <p>Opens {date(row.opens)} · Due {date(row.due)}</p>
-   {candidate&&state==='Ready'&&<><p>{exam?row.minutes+' minutes maximum. The deadline may shorten this time. Saved answers submit automatically when time expires. Tab visibility changes are recorded for review.':live?'Camera and microphone required. Each timed question saves audio, face counts and available transcripts.':'Write your answers and save drafts as you go. Only submitted answers are shared with your evaluator.'}</p>
+   {candidate&&state==='Ready'&&<><p>{exam?row.minutes+' minutes maximum. The deadline may shorten this time. Saved answers submit automatically when time expires. Tab visibility changes are recorded. Optional camera and microphone monitoring is available during the exam.':live?'Camera and microphone required. Each timed question saves audio, face counts and available transcripts.':'Write your answers and save drafts as you go. Only submitted answers are shared with your evaluator.'}</p>
      <button className="primary" onClick={()=>change('start',{})}>Start assessment</button></>}
    {state==='Closed'&&<p>The submission window has closed.</p>}
    {candidate&&row.status==='submitted'&&<p>Submitted {date(row.submitted)}. Your evaluator has yet to publish feedback.</p>}
@@ -126,7 +127,7 @@ export function Attempt({row,candidate,now,change,markDirty}){
        <h2>Evaluate submission</h2>
        <label>Score out of 100<input type="number" min="0" max="100" name="score" required defaultValue={row.review?.score}/></label>
        <label>Feedback<textarea name="feedback" required maxLength="5000" rows="5" value={feedback} onChange={e=>setFeedback(e.target.value)}/></label>
-       <p>The candidate sees published ratings, score and feedback. Private notes stay with staff.</p>
+       <p>The candidate sees published ratings, score and feedback. {live&&'Published results also include camera counts, timed observations and available audio and speech measurements.'} Private notes stay with staff.</p>
      </>}
      {(writing||reviewing)&&<div className="row">
        <button value="draft">Save draft</button>

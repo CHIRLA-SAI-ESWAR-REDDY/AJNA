@@ -84,9 +84,59 @@ def align(pcm, camera, transcript=None):
                          activity_state="Active" if probability>=.7 else "Quiet" if probability<=.3 else "Uncertain",
                          activity_uncertainty=round(-sum(p*math.log2(p) for p in (probability,1-probability)),3),
                          frames=frames,camera=states,text=text,confidence=confidence,
+                         word_count=len(parts) if transcript else None,
                          fillers=language["fillers"],repetitions=language["repetitions"],flags=flags,
                          features=[round(clipped,5),round(1-states.get("Clear",0)/frames,4) if frames else None,
                                    round(1-confidence,4) if scores else None]))
     return dict(duration=round(duration,3),detector=detector,windows=rows,unaligned=missing,
+                transitions=transitions(rows), quality_model=apply_quality_model(rows),
                 camera_available=bool(camera),transcript_available=bool(transcript),
                 mode=(transcript or {}).get("mode"),window_seconds=WINDOW)
+
+
+def transitions(rows):
+    """Bracket sustained quiet intervals with observed activity on both sides."""
+    events = []
+    last_active = None
+    quiet = []
+    for row in rows:
+        if row["activity_state"] == "Active":
+            if last_active is not None and quiet:
+                start = quiet[0]["start"]
+                end = row["start"]
+                events.append(dict(start=start, end=end, duration=round(end-start,2),
+                    kind="Audio activity resumed", before_words=last_active.get("word_count"),
+                    after_words=row.get("word_count"), frames=sum(w["frames"] for w in quiet),
+                    flags=sorted({flag for w in quiet for flag in w["flags"]})))
+            last_active = row
+            quiet = []
+        elif row["activity_state"] == "Quiet":
+            quiet.append(row)
+        else:
+            last_active = None
+            quiet = []
+    return events
+
+
+def apply_quality_model(rows):
+    """Optional recording-quality ranking only. No participant scores."""
+    import json
+    import os
+    from pathlib import Path
+    from .attention_review import predict
+    path = os.getenv("AJNA_QUALITY_MODEL")
+    if not path:
+        return "unconfigured"
+    try:
+        report = json.loads(Path(path).read_text(encoding="utf-8-sig"))
+        params = np.array(report["parameters"], dtype=float)
+        if params.shape != (10,) or not np.isfinite(params).all():
+            raise ValueError
+        if not report["windows"]["test"] or not 0 <= report["full"]["test"]["brier"] <= 1:
+            raise ValueError
+        scores = predict(params, np.array([r["features"] for r in rows],dtype=float))
+        for row, score in zip(rows, scores):
+            row["review_index"] = round(float(score),3)
+        return "experimental"
+    except (OSError, KeyError, TypeError, ValueError, OverflowError):
+        return "invalid"

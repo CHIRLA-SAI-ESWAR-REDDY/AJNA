@@ -1,3 +1,4 @@
+import ExamMonitor from './ExamMonitor'
 import {useEffect,useRef,useState} from 'react'
 
 export function Bank({request}){
@@ -112,6 +113,7 @@ export function Exam({row,request,setItem,onDirty}){
      <strong role="timer">{Math.floor(remaining/60)}:{String(remaining%60).padStart(2,'0')} remaining</strong>
      <span role="status"> · {remaining?message:'Time up. '+(saved.current!==latest.current?'Only saved answers count. ':'')+'Checking submission...'}</span>
    </div>
+   {remaining>0&&<ExamMonitor id={row.id} request={request}/>}
    {warning&&<p>{warning}</p>}
    <form onSubmit={e=>{e.preventDefault();if(window.confirm('Submit and lock your answers?'))persist(true)}}>
      <fieldset disabled={!remaining||locking}>
@@ -142,10 +144,15 @@ export function Timeline({row,request}){
  const indices=row.keys.map((key,i)=>key?i:null).filter(i=>i!==null)
  return <section>
    {!!indices.length&&<p>Correct choices · {indices.filter(i=>row.answers[i]===row.keys[i]).length} of {indices.length}. Set the overall score after reviewing all answers.</p>}
-   <details><summary>Exam timeline ({events.length} visibility changes)</summary>
+   <details><summary>Exam timeline ({events.length} observations)</summary>
+     <p>{row.monitor_sessions?row.monitor_frames>0&&row.monitor_samples>0?
+       row.monitor_frames+' frames checked and '+(row.monitor_samples/16000).toFixed(1)+' seconds of audio analyzed across '+row.monitor_sessions+' connections.':
+       'Incomplete media coverage.':'No media monitoring data.'}</p>
+     {row.monitor_limited&&<p>Event limit reached. Coverage is incomplete.</p>}
      <p>Browser events can be incomplete and do not establish misconduct. They never affect the score automatically.</p>
      <ol><li>{new Date(row.started*1000).toLocaleString()} · Started</li>
-       {events.map(v=><li key={v.id}>{new Date(v.at*1000).toLocaleString()} · Tab {v.kind}
+       {events.map(v=><li key={v.id}>{new Date(v.at*1000).toLocaleString()} · {v.source||'Tab'} · {v.kind}
+         {v.source&&<p>{v.duration} s observed across {v.observations} samples · {Object.entries(v.signals).map(([key,value])=>key+' '+value).join(' · ')}</p>}
          {v.dismissal?<p>Dismissed · {v.dismissal.reason}</p>:row.status==='submitted'&&
            <form onSubmit={e=>dismiss(e,v.id)}><label>Reason<input name="reason" required maxLength="1500"/></label><button>Dismiss event</button></form>}
        </li>)}

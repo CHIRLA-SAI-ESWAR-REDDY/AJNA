@@ -1,3 +1,4 @@
+import {apiOrigin} from '../services/origin.js'
 import {useState,useEffect,useRef} from 'react'
 import {Plus,RefreshCw,Search,X,Video,ClipboardList,FileText,Square,Play,ArrowRight} from 'lucide-react'
 import {staffFetch} from '../stores/authStore'
@@ -5,7 +6,7 @@ import {visibleSessions} from '../services/workspace'
 import {modes} from './modes'
 import {Review,CapturePanel} from './SessionReview'
 
-const base='http://localhost:8000/api/sessions'
+const base=apiOrigin+'/api/sessions'
 const post=body=>({method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
 const labels={created:'Ready',active:'Active',completed:'Completed',paused:'Paused',error:'Error'}
 const date=s=>new Date(s.created_at*1000).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'})

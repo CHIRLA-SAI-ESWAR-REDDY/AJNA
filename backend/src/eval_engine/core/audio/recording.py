@@ -57,21 +57,31 @@ def features(audio):
     filters = mel_filters()
     window = np.hanning(800)
     cepstra = np.zeros(13)
+    spectral = np.zeros(4)
+    frequencies = np.fft.rfftfreq(1024, 1/RATE)
+    contour = {}
     total = 0
     for start in range(0,len(frames),256):
         block = frames[start:start+256]
-        block = block[block.std(axis=1) >= .008]
+        indices = np.flatnonzero(block.std(axis=1) >= .008)
+        block = block[indices]
         if not len(block):
             continue
         block = block-block.mean(axis=1,keepdims=True)
         spectrum = np.abs(np.fft.rfft(block*window,1024))**2/1024
+        weights = spectrum / np.maximum(spectrum.sum(axis=1,keepdims=True),1e-12)
+        center = (weights*frequencies).sum(axis=1)
+        width = np.sqrt((weights*(frequencies-center[:,None])**2).sum(axis=1))
+        rolloff = frequencies[(np.cumsum(weights,axis=1)>=.85).argmax(axis=1)]
+        zcr = np.mean(np.diff(np.signbit(block),axis=1),axis=1)
+        spectral += [center.sum(),width.sum(),rolloff.sum(),zcr.sum()]
         bands = np.log(np.maximum(spectrum @ filters.T,1e-12))
         cepstra += dct(bands,type=2,norm="ortho",axis=1)[:,:13].sum(axis=0)
         total += len(block)
         corr = np.fft.irfft(np.abs(np.fft.rfft(block,2048))**2,2048)[:,:248]
         sums = np.cumsum(np.pad(block**2,((0,0),(1,0))),axis=1,dtype=float)
         norm = np.sqrt(sums[:,800:552:-1]*(sums[:,-1:]-sums[:,:248]))
-        for signal, curve in zip(block,corr/np.maximum(norm,1e-9)):
+        for idx, signal, curve in zip(indices,block,corr/np.maximum(norm,1e-9)):
             peaks = find_peaks(curve,height=.65)[0]
             peaks = peaks[peaks>=32]
             if not len(peaks):
@@ -82,6 +92,7 @@ def features(audio):
             offset = .5*(left-right)/(left-2*mid+right) if left+right != 2*mid else 0
             period = float(lag+offset)
             pitches.append(RATE/period)
+            contour.setdefault(int((start+idx)//20), []).append(pitches[-1])
             strength = min(.99999,float(mid))
             ratios.append(10*np.log10(strength/(1-strength)))
             # Interpolate rising crossings to reduce integer sample quantization.
@@ -99,7 +110,12 @@ def features(audio):
                 shimmer.append(np.mean(abs(np.diff(heights)))/heights.mean())
     def estimate(values, factor=1):
         return round(float(np.median(values))*factor,3) if len(values)>=3 else None
-    return dict(pitch_hz=estimate(pitches), hnr_db=estimate(ratios),
+    spectrum_stats = dict(zip(("centroid_hz","bandwidth_hz","rolloff_hz","zero_crossing_rate"),
+                              (spectral/total).round(4).tolist() if total else [None]*4))
+    return dict(**spectrum_stats,
+                pitch_track=[[sec,estimate(values)] for sec,values in contour.items() if len(values)>=3],
+                pitch_range=np.percentile(pitches,[5,95]).round(1).tolist() if len(pitches)>=20 else None,
+                pitch_hz=estimate(pitches), hnr_db=estimate(ratios),
                 jitter_pct=estimate(jitter,100), shimmer_pct=estimate(shimmer,100),
                 periodic_frames=len(pitches), mfcc=(cepstra/total).round(3).tolist() if total else None)
 

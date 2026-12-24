@@ -1,10 +1,9 @@
 """Admin API endpoints for system engine calibration, MongoDB inspection, and system health."""
 
 from fastapi import APIRouter, HTTPException, Depends
-from pydantic import BaseModel, Field
 import time
 import logging
-from typing import List, Dict, Any, Optional
+from typing import Optional
 from ...database.collections import (
     get_users_collection,
     get_sessions_collection,
@@ -18,42 +17,48 @@ from ...repositories.telemetry_repo import telemetry_repo
 
 logger = logging.getLogger(__name__)
 
-from .auth import require_roles
+from .auth import require_roles, get_current_user
 from ...models.user import UserRole
 
 router = APIRouter(dependencies=[Depends(require_roles([UserRole.ADMIN]))], prefix="/api/admin", tags=["admin"])
 
-class EngineCalibrationConfig(BaseModel):
-    gaze_deviation_limit_deg: float = Field(default=22.0, ge=5.0, le=60.0)
-    head_pose_velocity_limit: float = Field(default=45.0, ge=10.0, le=120.0)
-    vad_rms_floor: float = Field(default=0.012, ge=0.001, le=0.1)
-    wpm_cadence_min: int = Field(default=115, ge=60, le=200)
-    wpm_cadence_max: int = Field(default=175, ge=120, le=300)
-    jitter_threshold: float = Field(default=0.035, ge=0.005, le=0.15)
-    shimmer_threshold: float = Field(default=0.055, ge=0.01, le=0.25)
-    active_llm_model: str = Field(default="gemini-2.5-flash")
-    active_whisper_model: str = Field(default="base.en")
-    fusion_vision_weight: float = Field(default=0.35, ge=0.0, le=1.0)
-    fusion_audio_weight: float = Field(default=0.30, ge=0.0, le=1.0)
-    fusion_speech_weight: float = Field(default=0.20, ge=0.0, le=1.0)
-    fusion_nlp_weight: float = Field(default=0.15, ge=0.0, le=1.0)
-    ensemble_heads: int = Field(default=32, ge=8, le=64)
+from .account_ops import audit
+from ...governance import Policy, policy, expired
 
-# In-memory runtime calibration state
-_runtime_calibration = EngineCalibrationConfig()
 
-@router.get("/config", response_model=EngineCalibrationConfig)
+@router.get("/config")
 async def get_engine_config():
-    """Retrieve active engine calibration parameters."""
-    return _runtime_calibration
+    return await policy(get_database())
 
-@router.post("/config", response_model=EngineCalibrationConfig)
-async def update_engine_config(config: EngineCalibrationConfig):
-    """Update global engine calibration parameters in real-time."""
-    global _runtime_calibration
-    _runtime_calibration = config
-    logger.info(f"Updated global engine calibration: {_runtime_calibration.model_dump()}")
-    return _runtime_calibration
+
+@router.post("/config")
+async def update_engine_config(config: Policy, actor=Depends(get_current_user)):
+    db = get_database()
+    current = await policy(db)
+    if config.revision != current.revision:
+        raise HTTPException(409, "Policy changed. Refresh and try again.")
+    updated = config.model_copy(update={"revision": config.revision + 1})
+    from pymongo.errors import DuplicateKeyError
+    try:
+        result = await db.admin_settings.replace_one(
+            {"_id": "policy", "revision": config.revision}, updated.model_dump(),
+            upsert=config.revision == 0)
+    except DuplicateKeyError:
+        raise HTTPException(409, "Policy changed. Refresh and try again.")
+    if not result.matched_count and not result.upserted_id:
+        raise HTTPException(409, "Policy changed. Refresh and try again.")
+    await audit("policy_updated", actor.id, str(updated.revision))
+    return updated
+
+
+@router.get("/retention")
+async def retention_preview():
+    db = get_database()
+    config = await policy(db)
+    query = expired(config)
+    return {"eligible": await db.assignments.count_documents(query),
+            "days": config.retention_days, "revision": config.revision}
+
 
 @router.get("/system-stats")
 async def get_system_stats():
@@ -97,7 +102,7 @@ async def get_system_stats():
             }
         },
         "engines": [],
-        "calibration": _runtime_calibration.model_dump()
+        "calibration": (await policy(db)).model_dump() if mongo_status == "ONLINE" else None
     }
 
 @router.get("/telemetry")

@@ -234,3 +234,25 @@ test('Published reports preserve CSV text and limit correction controls to staff
  assert.doesNotMatch(candidate,/Publish correction/)
  assert.match(candidate,/Save as PDF/)
 })
+
+import {PolicyForm} from '../src/components/Governance'
+test('Admin settings show saved model, disabled coaching and retention limits',()=>{
+ const config={active_llm_model:'custom:3b',coaching_enabled:false,retention_days:30}
+ const html=renderToStaticMarkup(<PolicyForm config={config}/>)
+ assert.match(html,/custom:3b/)
+ assert.match(html,/value="30"/)
+ assert.doesNotMatch(html,/checked/)
+ assert.match(html,/Saving never deletes data/)
+})
+
+test('Timed exam explains optional monitoring and evidence limits',()=>{
+ const row={id:'test',questions:['Explain'],answers:[''],options:[[]],server_time:1,due:60}
+ const candidate=renderToStaticMarkup(<Exam row={row}/>)
+ assert.match(candidate,/Allow and start monitoring/)
+ assert.match(candidate,/without saving recordings/)
+ const report=renderToStaticMarkup(<Timeline row={{...row,keys:[null],started:1,submitted:30,status:'submitted',
+   monitor_sessions:1,monitor_frames:12,monitor_samples:32000,events:[{source:'camera',kind:'Low light',at:2,id:'x',duration:2,observations:4,signals:{brightness:21}}]}}/>)
+ assert.match(report,/Low light/)
+ assert.match(report,/brightness 21/)
+ assert.match(report,/Dismiss event/)
+})

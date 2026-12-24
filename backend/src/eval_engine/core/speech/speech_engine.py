@@ -14,10 +14,10 @@ class SpeechEngine(BaseEngine):
     Orchestrates real-time ASR transcription, speech rate cadence analysis,
     filler/disfluency detection, and answer completion event lifecycle.
     """
-    def __init__(self, event_bus=None):
+    def __init__(self, event_bus=None, model_size="tiny.en"):
         super().__init__()
         self.event_bus = event_bus
-        self.transcriber = ASRTranscriber(model_size="tiny.en")
+        self.transcriber = ASRTranscriber(model_size=model_size)
         self.rate_analyzer = SpeakingRateAnalyzer()
         self.disfluency_detector = DisfluencyDetector()
 
@@ -56,7 +56,7 @@ class SpeechEngine(BaseEngine):
             self.is_answering = True
             self.silence_frames = 0
             if self.event_bus:
-                self.event_bus.publish("ANSWER_STARTED", {"timestamp": now})
+                self.event_bus.emit("ANSWER_STARTED", "speech")
             events_emitted.append("ANSWER_STARTED")
 
         if vad_active:
@@ -86,7 +86,7 @@ class SpeechEngine(BaseEngine):
             if self.silence_frames >= 4:
                 self.is_answering = False
                 if self.event_bus:
-                    self.event_bus.publish("ANSWER_COMPLETED", {"timestamp": now})
+                    self.event_bus.emit("ANSWER_COMPLETED", "speech")
                 events_emitted.append("ANSWER_COMPLETED")
 
             full_audio = np.concatenate(self.audio_buffer)
