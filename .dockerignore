@@ -1,0 +1,17 @@
+**
+!backend/
+!backend/pyproject.toml
+!backend/src/
+!backend/src/**
+!frontend/
+!frontend/package.json
+!frontend/package-lock.json
+!frontend/vite.config.js
+!frontend/index.html
+!frontend/public/
+!frontend/public/**
+!frontend/src/
+!frontend/src/**
+!Caddyfile
+**/__pycache__/
+**/.env*

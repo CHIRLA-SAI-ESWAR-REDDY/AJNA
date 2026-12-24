@@ -7,6 +7,7 @@ import wave
 from types import SimpleNamespace
 from typing import Literal
 
+from ...config import settings
 from fastapi import APIRouter, HTTPException, Response, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel, Field
 from pymongo import ReturnDocument
@@ -28,6 +29,7 @@ log = logging.getLogger(__name__)
 class Consent(Revision):
     consent: bool
     continuity: bool = False
+    language: Literal["auto","en","te","hi"] = "auto"
     position: int = Field(ge=0, le=19)
 
 
@@ -49,7 +51,7 @@ async def ticket(uid: str, body: Consent, user: User = candidate):
     query = match(uid, user, body.position)
     query.update(revision=body.revision, due={"$gt": now},
                  **{"$or": [{"until": None}, {"until": {"$gt": now}}]})
-    row = await collection().find_one_and_update(query, {"$set": {"consented": now}})
+    row = await collection().find_one_and_update(query, {"$set": {"consented": now, "speech_language":body.language}})
     if not row:
         raise HTTPException(409, "Question closed or unavailable.")
     key = f"live:{uid}:{body.position}:{int(body.continuity)}"
@@ -116,7 +118,7 @@ async def capture(socket: WebSocket, uid: str, pos: int, ticket: str, continuity
     data = consume_ws_ticket(ticket, f"live:{uid}:{pos}:{int(continuity)}")
     user = await authorized(data) if data else None
     if (not user or uid in active or socket.headers.get("origin") not in
-            (None, "http://localhost:5173", "http://127.0.0.1:5173")):
+            (None, *settings.cors_origins)):
         await socket.close(1008)
         return
     active.add(uid)
@@ -130,7 +132,10 @@ async def capture(socket: WebSocket, uid: str, pos: int, ticket: str, continuity
         await socket.accept()
         stream = AnswerStream(uid, socket, query, row)
         stream.continuity = continuity
+        language = row.get("speech_language", "auto")
+        stream.speech_language = language
         await asyncio.to_thread(stream.load)
+        stream.speech.transcriber.language_hint = None if language=="auto" else language
         now = time.time()
         until = row.get("until") or min(row["due"], now+row["seconds"])
         if now >= until or not await authorized(data):
@@ -256,7 +261,7 @@ async def audio_analysis(uid: str, key: str, response: Response, refresh: bool =
     async with analysis_lock:
         query = {"_id": key, "assignment": uid, "version": 2}
         saved = await cache.find_one(query)
-        if saved and not refresh:
+        if saved and not refresh and "pitch_track" in saved["metrics"]:
             return saved["metrics"]
         pcm = await read_pcm(key, run)
         try:
@@ -294,6 +299,11 @@ async def transcript_review(uid: str, key: str, body: TranscriptRequest,
             except Exception as exc:
                 log.warning("Offline transcript failed (%s)",type(exc).__name__)
                 raise HTTPException(503,"Multilingual Whisper unavailable. Check the local tiny model.") from exc
+            try:
+                aligned = await asyncio.to_thread(align, pcm, run.get("camera_bins"), result)
+                result["transitions"] = aligned["transitions"][:50]
+            except Exception:
+                log.warning("Temporal analysis unavailable for transcript")
             await cache.replace_one({"_id":query["_id"]},{**query,"transcript":result},upsert=True)
     if body.reference is not None:
         try:

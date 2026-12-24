@@ -48,9 +48,9 @@ function cell(value){
 }
 
 export function reportCsv(r){
- const rows=[['Assignment','Title','Format','Candidate','Evaluator','Submitted UTC','Published UTC','Corrected UTC','Score','Feedback','Question','Prompt','Task','Rating','Pronunciation','Comment']]
+ const rows=[['Assignment','Title','Format','Candidate','Evaluator','Submitted UTC','Published UTC','Corrected UTC','Score','Feedback','Question','Prompt','Task','Rating','Pronunciation','Comment','Observations']]
  for(const q of r.questions)rows.push([r.assignment,r.title,r.mode,r.candidate,r.evaluator,iso(r.submitted),iso(r.published),
-   r.corrected?iso(r.corrected):'',r.score,r.feedback,q.number,q.question,q.task,q.rating,q.pronunciation,q.feedback])
+   r.corrected?iso(r.corrected):'',r.score,r.feedback,q.number,q.question,q.task,q.rating,q.pronunciation,q.feedback,q.observations?.join('\n')])
  return '\ufeff'+rows.map(row=>row.map(cell).join(',')).join('\r\n')
 }
 
@@ -59,7 +59,7 @@ export function reportText(r){
    'Candidate: '+r.candidate,'Evaluator: '+r.evaluator,'Submitted: '+date(r.submitted),
    'Published: '+date(r.published),r.corrected?'Score corrected: '+date(r.corrected):'',
    'Score: '+r.score+'/100',r.feedback,
-   ...r.questions.map(q=>['',q.number+'. '+q.question,q.task,q.rating,q.pronunciation,q.feedback].filter(v=>v!=null).join('\n'))
+   ...r.questions.map(q=>['',q.number+'. '+q.question,q.task,q.rating,q.pronunciation,q.feedback,...(q.observations||[])].filter(v=>v!=null).join('\n'))
  ].join('\n')
 }
 

@@ -1,6 +1,7 @@
+import {apiOrigin} from '../services/origin.js'
 import {create} from 'zustand'
 
-const base='http://localhost:8000'
+const base=apiOrigin
 const key='ajna.session'
 function read(){
  try{return JSON.parse(localStorage.getItem(key))||{}}catch{return {}}

@@ -52,6 +52,7 @@ class ASRTranscriber:
                 whisper_segments, info = self.model.transcribe(
                     audio,
                     beam_size=beam_size,
+                    language=getattr(self,"language_hint",None),
                     word_timestamps=True,
                     vad_filter=False
                 )

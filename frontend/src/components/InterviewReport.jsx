@@ -1,7 +1,8 @@
+import {apiOrigin} from '../services/origin.js'
 import {useEffect,useState} from 'react'
 import {staffFetch} from '../stores/authStore'
 
-const get=async(id,path)=>(await staffFetch('http://localhost:8000/api/assignments/'+id+'/'+path)).json()
+const get=async(id,path)=>(await staffFetch(apiOrigin+'/api/assignments/'+id+'/'+path)).json()
 
 export function Summary({data}){
  return <>
@@ -68,6 +69,10 @@ export function PublishedReport({row}){
      <p><span className="pill">{item.rating}</span></p>
      {item.pronunciation&&<p>Pronunciation - {item.pronunciation}</p>}
      <p className="response">{item.comment}</p>
+     {!!item.observations?.length&&<details><summary>Supporting observations</summary>
+       <p>These describe recording conditions and do not determine the score.</p>
+       {item.observations.map((line,j)=><p key={j}>{line}</p>)}
+     </details>}
    </article>)}
    {!row.review.items&&<p>This earlier report contains overall feedback only.</p>}
  </section>

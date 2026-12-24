@@ -11,6 +11,7 @@ from pymongo import ReturnDocument
 
 from ...database import get_database, get_users_collection
 from ...models.user import User, UserRole
+from .observations import summaries, transcript_quality
 from .auth import get_current_user, require_roles
 
 router = APIRouter(prefix="/api/assignments", tags=["Assignments"])
@@ -350,6 +351,9 @@ async def review(uid: str, body: Review, user: User = staff):
                 if item.pronunciation not in (None, "Unavailable") and not evidence(row,i)[1]:
                     raise HTTPException(422, "Pronunciation requires a complete recording.")
                 feedback["pronunciation"] = item.pronunciation
+            if body.publish:
+                mode = (row["native_language"] if i<2 else "en") if row.get("native_language") else None
+                feedback["observations"] = await summaries(row,i,mode)
             items.append(feedback)
         changes["review"]["items"] = items
     if body.publish:
@@ -422,6 +426,8 @@ async def analyze_submission(uid: str,index: int,body: AnswerGuide,response: Res
             result = await asyncio.to_thread(analyze,row["questions"][index],answer,body.reference,body.concepts)
         except ValueError as exc:
             raise HTTPException(422,str(exc)) from exc
+        if row.get("mode") == "live":
+            result["transcription_check"] = await transcript_quality(row,index,body.source)
         record = dict(guide=body.model_dump(exclude={"version"}),answer=answer,result=result,
                       version=str(uuid4()),reviewer=user.id,updated=time.time())
         reviews = get_database().answer_reviews
@@ -449,6 +455,7 @@ async def decide(uid: str,index: int,body: Decision,response: Response,user: Use
 
 
 class CoachingConsent(BaseModel):
+    observations: bool = Field(default=False, strict=True)
     allowed: bool = Field(strict=True)
 
 
@@ -461,7 +468,7 @@ class CoachingRequest(BaseModel):
 async def coaching_consent(uid: str, body: CoachingConsent, user: User = candidate):
     if user.role != UserRole.CANDIDATE:
         raise HTTPException(403,"Only the candidate can change consent.")
-    consent = {"allowed":body.allowed,"updated":time.time(),"version":str(uuid4())}
+    consent = {"allowed":body.allowed,"observations":body.allowed and body.observations,"updated":time.time(),"version":str(uuid4())}
     result = await collection().update_one(
         {"id":uid,"candidate_id":user.id,"status":{"$in":["assigned","started","submitted"]}},
         {"$set":{"coaching_consent":consent}})
@@ -496,6 +503,11 @@ async def coaching(uid: str,index: int,body: CoachingRequest,response: Response,
             continue
         key = hashlib.sha256(f"{uid}/{index}/{i}/{line}".encode()).hexdigest()[:16]
         evidence.append({"id":f"Q{index+1}-{key}","text":line})
+    if row.get("mode")=="live" and consent.get("observations"):
+        for n,line in enumerate(await summaries(row,index,body.source)):
+            if sum(len(e["text"].encode()) for e in evidence)+len(line.encode())>13500 or len(evidence)>=40:
+                break
+            evidence.append({"id":f"Q{index+1}-capture-{n+1}", "text":line})
     if len(evidence)>40:
         raise HTTPException(422,"Too many evidence lines. Review manually.")
     query = {"id":uid,**scope(user),"status":"submitted","coaching_consent.version":consent["version"],

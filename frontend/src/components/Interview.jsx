@@ -1,3 +1,4 @@
+import {apiOrigin} from '../services/origin.js'
 import {taskLabel} from './Communication'
 import ReviewTimeline from './ReviewTimeline'
 import TranscriptReview from './TranscriptReview'
@@ -18,7 +19,7 @@ function Playback({id,code,language}){
    setError('')
    try{
      if(!clip.current){
-       const response=await staffFetch('http://localhost:8000/api/assignments/'+id+'/audio/'+code)
+       const response=await staffFetch(apiOrigin+'/api/assignments/'+id+'/audio/'+code)
        const blob=await response.blob()
        if(!player.current)return
        if(!clip.current){
@@ -65,11 +66,13 @@ export default function Interview({row,now,request,setItem,onCapture}){
  const [question,setQuestion]=useState(row.questions[row.position])
  const [until,setUntil]=useState(row.until)
  const [camera,setCamera]=useState(null)
+ const [spoken,setSpoken]=useState('')
  const [continuity,setContinuity]=useState(false)
  const [text,setText]=useState('')
  const remaining=Math.max(0,Math.ceil((until||row.due)-now))
  const locked=phase!=='idle'
  const pos=row.position
+ const language=spoken||(row.native_language?(pos<2?row.native_language:'en'):'auto')
  function release(){
    preview.current?.()
    preview.current=null
@@ -131,7 +134,7 @@ export default function Interview({row,now,request,setItem,onCapture}){
    state('connecting')
    setStatus('Preparing the interview…')
    const ticket=async()=> (await request('/'+row.id+'/ticket','POST',{
-     revision:row.revision,position:pos,consent,continuity
+     revision:row.revision,position:pos,consent,continuity,language
    })).ticket
    stop.current=liveCapture(row.id,video.current,ticket,msg=>{
      if(msg.type==='auth_verified'){setQuestion(msg.question);setUntil(msg.until);state('streaming')}
@@ -176,7 +179,13 @@ export default function Interview({row,now,request,setItem,onCapture}){
    <p>The timer starts when streaming begins and continues during reconnects. The assessment deadline takes priority.</p>
    <video ref={video} muted playsInline hidden={!locked} style={{width:'100%',maxWidth:480,borderRadius:12}}/>
    {locked&&<p>Microphone <meter value={meter} max="255"/> {camera!==null&&' · Faces detected '+camera.face_count}</p>}
-   {camera&&locked&&<p role="status">{camera.state} {camera.roll!==undefined&&' / Head tilt '+camera.roll+' degrees'} {camera.iris!==undefined&&' / Iris position '+camera.iris}</p>}
+   {camera&&locked&&<p role="status">{camera.state} {camera.face_count===0&&'Center your face and light it from the front.'} {camera.roll!==undefined&&' / Head tilt '+camera.roll+' degrees'} {camera.iris!==undefined&&' / Iris position '+camera.iris}</p>}
+   {phase==='preview'&&<label>Spoken language for live captions
+     <select value={language} onChange={e=>setSpoken(e.target.value)}>
+       <option value="auto">Automatic / mixed</option><option value="en">English</option>
+       <option value="te">Telugu</option><option value="hi">Hindi</option>
+     </select>
+   </label>}
    {phase==='preview'&&<label><input type="checkbox" style={{display:'inline',width:'auto',minHeight:0}} checked={continuity} onChange={e=>setContinuity(e.target.checked)}/> Optional: compare my appearance within this recording. The reference stays in memory. Only observations are saved.</label>}
    {phase==='preview'&&<label><input style={{display:'inline',width:'auto',minHeight:0}} type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)}/> I consent to camera analysis, audio recording and evaluator review.</label>}
    <div className="row">

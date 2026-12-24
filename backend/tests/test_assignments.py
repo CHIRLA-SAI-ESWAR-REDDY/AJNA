@@ -53,7 +53,8 @@ def api(tmp_path_factory):
             mongo.close()
 
     app = FastAPI(lifespan=lifespan)
-    from eval_engine.api.routes import admin
+    from eval_engine.api.routes import admin, exam_monitor
+    app.include_router(exam_monitor.router)
     from eval_engine.main import database_unavailable
     from pymongo.errors import ConnectionFailure
     app.add_exception_handler(ConnectionFailure, database_unavailable)
@@ -375,7 +376,10 @@ def test_communication(api):
         assert tasks[0]["wpm"] == 90 and tasks[1]["wpm"] is None
         assert tasks[3]["task"] == "English spontaneous speech"
         assert "one two three" not in str(sessions)
-        assert api("amy","GET",path+"/interview-report").json()["questions"][0]["pronunciation"] == "Clear"
+        report = api("amy","GET",path+"/interview-report").json()
+        assert report["questions"][0]["pronunciation"] == "Clear"
+        assert "frames 1" in report["questions"][0]["observations"][0]
+        assert "one two three" not in str(report)
 
 
 def test_reports_and_corrections(api):

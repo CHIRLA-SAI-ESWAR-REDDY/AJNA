@@ -1,8 +1,9 @@
+import {apiOrigin} from '../services/origin.js'
 import {useState,useEffect} from 'react'
 import useAuthStore,{staffFetch} from '../stores/authStore'
 
 async function api(path,method='GET',body){
- const response=await staffFetch('http://localhost:8000/api/'+path,{
+ const response=await staffFetch(apiOrigin+'/api/'+path,{
    method,headers:{'Content-Type':'application/json'},body:JSON.stringify(body)
  })
  return response.json()

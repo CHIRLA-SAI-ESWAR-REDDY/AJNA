@@ -1,3 +1,4 @@
+import {apiOrigin} from '../services/origin.js'
 import {useState} from 'react'
 import {staffFetch} from '../stores/authStore'
 import {clock} from '../services/workspace'
@@ -46,7 +47,7 @@ export default function TranscriptReview({id,code,seek,initialLanguage='auto'}){
    setBusy(true)
    setError('')
    try{
-     const response=await staffFetch('http://localhost:8000/api/assignments/'+id+'/audio/'+code+'/transcript',{
+     const response=await staffFetch(apiOrigin+'/api/assignments/'+id+'/audio/'+code+'/transcript',{
        method:'POST',headers:{'Content-Type':'application/json'},
        body:JSON.stringify({language,refresh:!!data&&!compare,reference:compare?reference:null})
      })

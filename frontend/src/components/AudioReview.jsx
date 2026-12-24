@@ -1,3 +1,4 @@
+import {apiOrigin} from '../services/origin.js'
 import {useState} from 'react'
 import {staffFetch} from '../stores/authStore'
 import {clock} from '../services/workspace'
@@ -31,11 +32,18 @@ export function Measurements({data,seek}){
    <p>Rate includes pauses and requires three seconds of audio. Filler matching uses English, Telugu and Hindi phrases. Full transcript review runs separately.</p>
    <details><summary>Signal and voice measurements</summary>
      <dl>{[
+       ['Spectral centroid',data.centroid_hz,' Hz'],['Spectral bandwidth',data.bandwidth_hz,' Hz'],
+       ['85% spectral rolloff',data.rolloff_hz,' Hz'],['Zero crossing rate',data.zero_crossing_rate,''],
        ['Median pitch',data.pitch_hz,' Hz'],['Overall RMS level',data.rms_dbfs,' dBFS'],
        ['Inactive level',data.noise_dbfs,' dBFS'],['Clipped samples',data.clipping_pct,'%'],
        ['Estimated jitter',data.jitter_pct,'%'],['Estimated shimmer',data.shimmer_pct,'%'],
        ['Harmonics-to-noise estimate',data.hnr_db,' dB'],['Periodic frames',data.periodic_frames,'']
      ].map(([label,num,unit])=><div key={label}><dt>{label}</dt><dd>{value(num,unit)}</dd></div>)}</dl>
+     {data.pitch_range&&<p>Central 90% pitch range: {data.pitch_range.join(' to ')} Hz</p>}
+     {!!data.pitch_track?.length&&<details><summary>Pitch by second · select to listen</summary>
+       <div className="row" style={{maxHeight:180,overflow:'auto'}}>{data.pitch_track.map(([sec,hz])=>
+         <button type="button" key={sec} onClick={()=>seek(sec)}>{clock(sec)} · {hz} Hz</button>)}</div>
+     </details>}
      <p>Pitch and voice variation require enough periodic sound. Other sounds can affect these estimates.</p>
      <p>Mean MFCC coefficients · {data.mfcc?.join(', ')||'Unavailable'}</p>
      {data.egemaps?<details><summary>eGeMAPS features</summary><dl>{Object.entries(data.egemaps).map(([name,num])=>
@@ -58,7 +66,7 @@ export default function AudioReview({id,code,seek}){
    setBusy(true)
    setError('')
    try{
-     const url='http://localhost:8000/api/assignments/'+id+'/audio/'+code+'/analysis'
+     const url=apiOrigin+'/api/assignments/'+id+'/audio/'+code+'/analysis'
      const response=await staffFetch(url+(data?'?refresh=true':''),{method:'POST'})
      setData(await response.json())
    }catch(ex){setError(ex.message)}

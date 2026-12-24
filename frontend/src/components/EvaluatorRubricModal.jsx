@@ -1,3 +1,4 @@
+import {apiOrigin} from '../services/origin.js'
 import { staffFetch } from '../stores/authStore';
 import React, { useState, useEffect } from 'react';
 import { 
@@ -17,7 +18,7 @@ export default function EvaluatorRubricModal({ sessionId, onClose }) {
   useEffect(() => {
     const fetchRubric = async () => {
       try {
-        const res = await staffFetch(`http://localhost:8000/api/sessions/${sessionId}/rubric`);
+        const res = await staffFetch(`${apiOrigin}/api/sessions/${sessionId}/rubric`);
         if (res.ok) {
           const data = await res.json();
           if (data.human_scores) setRubric(data.human_scores);
@@ -33,7 +34,7 @@ export default function EvaluatorRubricModal({ sessionId, onClose }) {
     setError('');
     setSaving(true);
     try {
-      const res = await staffFetch(`http://localhost:8000/api/sessions/${sessionId}/rubric`, {
+      const res = await staffFetch(`${apiOrigin}/api/sessions/${sessionId}/rubric`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(rubric)

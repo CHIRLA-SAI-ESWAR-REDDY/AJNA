@@ -1,14 +1,16 @@
+import {apiOrigin} from '../services/origin.js'
 import {useState} from 'react'
 import {staffFetch} from '../stores/authStore'
 
 async function send(path,method,data){
- const result=await staffFetch('http://localhost:8000/api/assignments/'+path,{
+ const result=await staffFetch(apiOrigin+'/api/assignments/'+path,{
    method,headers:{'Content-Type':'application/json'},body:JSON.stringify(data)
  })
  return result.json()
 }
 
 export function Consent({row}){
+ const [observations,include]=useState(Boolean(row.coaching_consent?.observations))
  const [allowed,setAllowed]=useState(Boolean(row.coaching_consent?.allowed))
  const [busy,setBusy]=useState(false)
  const [error,setError]=useState('')
@@ -16,7 +18,7 @@ export function Consent({row}){
    setBusy(true)
    setError('')
    try{
-     const saved=await send(row.id+'/coaching-consent','PUT',{allowed:!allowed})
+     const saved=await send(row.id+'/coaching-consent','PUT',{allowed:!allowed,observations:!allowed&&observations})
      setAllowed(saved.allowed)
    }catch(ex){setError(ex.message)}
    finally{setBusy(false)}
@@ -25,6 +27,7 @@ export function Consent({row}){
    <h3>Optional AI feedback</h3>
    <p>Allow your evaluator to send questions and your submitted answers or transcripts to the local AI model for coaching suggestions. Recordings and account details stay out of the request. Avoid personal information in your answers.</p>
    <p>You can decline without affecting your assessment. Withdrawal stops future requests. It cannot erase suggestions already seen or copied by a reviewer.</p>
+   {row.mode==='live'&&<label><input type="checkbox" checked={observations} disabled={allowed||busy} onChange={e=>{e.stopPropagation();include(e.target.checked)}}/> Also share timed camera observations, audio measurements and speech statistics with the local model. Withdraw first to change this choice.</label>}
    <button type="button" disabled={busy} onClick={toggle}>{allowed?'Withdraw permission':'Allow local AI feedback'}</button>
    <p role="status">{allowed?'Permission granted.':'AI feedback is off.'}</p>
    {error&&<p role="alert">{error}</p>}
@@ -67,7 +70,7 @@ export function Coaching({row,index,append}){
  }
  return <details className="vision-review">
    <summary>Draft AI feedback</summary>
-   <p>Candidate permission recorded. Only the question and answer text go to the local model. Suggestions are temporary. Review and edit before publication.</p>
+   <p>Candidate permission recorded. {row.coaching_consent.observations?'Saved capture summaries may accompany the answer.':'Only question and answer text are shared.'} Suggestions are temporary. Review and edit before publication.</p>
    <fieldset disabled={busy} onChange={e=>{e.stopPropagation();setResult(null);setError('');setNotice('')}}>
      <label>Feedback language<select value={language} onChange={e=>setLanguage(e.target.value)}>
        {['English','Hindi','Telugu'].map(v=><option key={v}>{v}</option>)}

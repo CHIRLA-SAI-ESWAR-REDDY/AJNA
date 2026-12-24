@@ -1,8 +1,9 @@
+import {apiOrigin} from '../services/origin.js'
 import {useEffect,useState} from 'react'
 import {staffFetch} from '../stores/authStore'
 
 async function admin(path,body){
- const response=await staffFetch('http://localhost:8000/api/admin/'+path,{
+ const response=await staffFetch(apiOrigin+'/api/admin/'+path,{
    method:body?'POST':'GET',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)
  })
  return response.json()

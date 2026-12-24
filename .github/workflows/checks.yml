@@ -1,0 +1,27 @@
+name: Ajna checks
+'on': [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+      HF_HUB_OFFLINE: '1'
+      DO_NOT_TRACK: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: python -m pip install './backend[dev]'
+      - run: python -m pytest -q backend/tests/test_accounts.py backend/tests/test_api.py backend/tests/test_final_integration.py backend/tests/test_fusion_review.py backend/tests/test_inventory.py backend/tests/test_exam_monitor.py::test_monitor_temporal_confirmation
+      - run: npm ci --no-audit --no-fund
+        working-directory: frontend
+      - run: npm test && npm run build
+        working-directory: frontend
+      - run: docker compose config --quiet && docker compose build

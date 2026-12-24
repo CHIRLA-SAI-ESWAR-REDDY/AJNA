@@ -1,3 +1,4 @@
+import {apiOrigin} from '../services/origin.js'
 import {useState,useRef,useEffect} from 'react'
 import {Mic,Video,Download,RefreshCw} from 'lucide-react'
 import useAuthStore,{staffFetch} from '../stores/authStore'
@@ -73,7 +74,7 @@ function Evidence({rows}){
 
 export function Review({session,initial}){
  const [tab,setTab]=useState(initial),[data,setData]=useState(null),[error,fail]=useState(''),[saved,tell]=useState(''),[busy,wait]=useState(false)
- const id=session.id,base='http://localhost:8000/api/sessions/'+encodeURIComponent(id)+'/'
+ const id=session.id,base=apiOrigin+'/api/sessions/'+encodeURIComponent(id)+'/'
  const [version,refresh]=useState(0)
  useEffect(()=>{
    let keep=true

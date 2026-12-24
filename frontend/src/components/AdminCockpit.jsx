@@ -1,3 +1,4 @@
+import {apiOrigin} from '../services/origin.js'
 import Governance from './Governance'
 import {useState,useEffect} from 'react'
 import {ArrowRight,RefreshCw,Database} from 'lucide-react'
@@ -6,7 +7,7 @@ export default function AdminCockpit({open}){
  const [stats,set]=useState(null),[error,fail]=useState(false)
  async function refresh(signal){
    try{
-     const res=await staffFetch('http://localhost:8000/api/admin/system-stats',{signal})
+     const res=await staffFetch(apiOrigin+'/api/admin/system-stats',{signal})
      const data=await res.json()
      if(data.database.status!=='ONLINE')throw Error()
      if(!signal?.aborted)set(data)
