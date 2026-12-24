@@ -67,6 +67,7 @@ export default function Interview({row,now,request,setItem,onCapture}){
  const [until,setUntil]=useState(row.until)
  const [camera,setCamera]=useState(null)
  const [spoken,setSpoken]=useState('')
+ const [expressions,setExpressions]=useState(false)
  const [continuity,setContinuity]=useState(false)
  const [text,setText]=useState('')
  const remaining=Math.max(0,Math.ceil((until||row.due)-now))
@@ -134,7 +135,7 @@ export default function Interview({row,now,request,setItem,onCapture}){
    state('connecting')
    setStatus('Preparing the interview…')
    const ticket=async()=> (await request('/'+row.id+'/ticket','POST',{
-     revision:row.revision,position:pos,consent,continuity,language
+     revision:row.revision,position:pos,consent,continuity,language,expressions
    })).ticket
    stop.current=liveCapture(row.id,video.current,ticket,msg=>{
      if(msg.type==='auth_verified'){setQuestion(msg.question);setUntil(msg.until);state('streaming')}
@@ -148,7 +149,7 @@ export default function Interview({row,now,request,setItem,onCapture}){
      setStatus(message)
      if(message.startsWith('Reconnecting'))state('connecting')
      else if(!message.startsWith('Streaming')&&!message.startsWith('Authenticating'))reload(message)
-   },true,'/ws/interview/'+row.id+'/'+pos+'?continuity='+Number(continuity))
+   },true,'/ws/interview/'+row.id+'/'+pos+'?continuity='+Number(continuity)+'&expressions='+Number(expressions))
  }
  async function advance(){
    const final=pos+1===row.total||now>=row.due
@@ -186,6 +187,8 @@ export default function Interview({row,now,request,setItem,onCapture}){
        <option value="te">Telugu</option><option value="hi">Hindi</option>
      </select>
    </label>}
+   {phase==='preview'&&<label><input type="checkbox" style={{display:'inline',width:'auto',minHeight:0}} checked={expressions} onChange={e=>setExpressions(e.target.checked)}/> Optional: share live facial expression estimates with my evaluator and save timestamped predictions for review. Frames are discarded. These estimates cannot establish feelings and do not affect scoring.</label>}
+   {locked&&expressions&&camera?.expression&&<p>Expression estimate: {camera.expression.label||camera.expression.status}</p>}
    {phase==='preview'&&<label><input type="checkbox" style={{display:'inline',width:'auto',minHeight:0}} checked={continuity} onChange={e=>setContinuity(e.target.checked)}/> Optional: compare my appearance within this recording. The reference stays in memory. Only observations are saved.</label>}
    {phase==='preview'&&<label><input style={{display:'inline',width:'auto',minHeight:0}} type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)}/> I consent to camera analysis, audio recording and evaluator review.</label>}
    <div className="row">

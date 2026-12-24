@@ -1,6 +1,6 @@
 # AJNA offline model setup for Windows
 
-The Windows launcher uses offline inference. The ZIP contains no model weights.
+The Windows launcher uses offline inference. The ZIP includes the OpenCV Zoo expression model only. Other weights are installed separately.
 Run these commands from the extracted Ajna folder. Package installation requires access to a Python package index.
 
 1. Run `python -B start.py --install-models` to install speech, NLP, vision and acoustic dependencies.

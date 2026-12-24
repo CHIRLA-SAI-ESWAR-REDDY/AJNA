@@ -23,11 +23,27 @@ from .websocket import StreamSession
 
 router = APIRouter()
 active = set()
+live_expressions = {}
+
+
+@router.get("/api/assignments/{uid}/live-expression")
+async def live_expression(uid: str, user=staff):
+    row = await collection().find_one({"id": uid, "owner_id": user.id, "mode": "live"},
+                                      {"status": 1, "position": 1})
+    if not row:
+        raise HTTPException(404, "Assignment not found.")
+    latest = live_expressions.get(uid)
+    if (row["status"] != "started" or not latest or latest[1] != row["position"]
+            or time.monotonic() - latest[0] > 3):
+        return {"sample": None}
+    return {"sample": latest[2], "question": latest[1] + 1}
+
 log = logging.getLogger(__name__)
 
 
 class Consent(Revision):
     consent: bool
+    expressions: bool = False
     continuity: bool = False
     language: Literal["auto","en","te","hi"] = "auto"
     position: int = Field(ge=0, le=19)
@@ -55,6 +71,8 @@ async def ticket(uid: str, body: Consent, user: User = candidate):
     if not row:
         raise HTTPException(409, "Question closed or unavailable.")
     key = f"live:{uid}:{body.position}:{int(body.continuity)}"
+    if body.expressions:
+        key += ":expressions"
     return {"ticket": create_ws_ticket(user.id, key, "candidate", user.auth_session)}
 
 
@@ -73,9 +91,14 @@ class AnswerStream(StreamSession):
     def load(self):
         super().load()
         self.camera = CameraReview(self.detector, self.continuity)
+        if getattr(self, "expressions", False):
+            from ...core.vision.expression import ExpressionReview
+            self.camera.expression = ExpressionReview()
 
     async def video(self, data, stamp):
         signals = await asyncio.to_thread(self.camera.observe, data, time.time()-self.started)
+        if getattr(self, "expressions", False):
+            live_expressions[self.query["id"]] = (time.monotonic(), self.query["position"], signals.get("expression"))
         camera_sample(self.bins,self.counts["samples"],signals["state"])
         self.counts["frames"] += 1
         self.counts["no_face"] += int(signals["face_count"] == 0)
@@ -114,8 +137,10 @@ async def authorized(data):
 
 
 @router.websocket("/ws/interview/{uid}/{pos}")
-async def capture(socket: WebSocket, uid: str, pos: int, ticket: str, continuity: bool = False):
-    data = consume_ws_ticket(ticket, f"live:{uid}:{pos}:{int(continuity)}")
+async def capture(socket: WebSocket, uid: str, pos: int, ticket: str, continuity: bool = False,
+                  expressions: bool = False):
+    key = f"live:{uid}:{pos}:{int(continuity)}" + (":expressions" if expressions else "")
+    data = consume_ws_ticket(ticket, key)
     user = await authorized(data) if data else None
     if (not user or uid in active or socket.headers.get("origin") not in
             (None, *settings.cors_origins)):
@@ -132,6 +157,7 @@ async def capture(socket: WebSocket, uid: str, pos: int, ticket: str, continuity
         await socket.accept()
         stream = AnswerStream(uid, socket, query, row)
         stream.continuity = continuity
+        stream.expressions = expressions
         language = row.get("speech_language", "auto")
         stream.speech_language = language
         await asyncio.to_thread(stream.load)
@@ -179,6 +205,7 @@ async def capture(socket: WebSocket, uid: str, pos: int, ticket: str, continuity
                 await stream.stop()
 
         finally:
+            live_expressions.pop(uid, None)
             active.discard(uid)
             if stream and hasattr(stream, "camera"):
                 stream.camera.close()
