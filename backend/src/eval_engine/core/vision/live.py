@@ -62,6 +62,7 @@ def eye_centres(face, detector):
 
 class CameraReview:
     def __init__(self, detector, continuity=False):
+        self.expression = None
         self.detector = detector
         self.eyes = cv2.CascadeClassifier(cv2.data.haarcascades+"haarcascade_eye_tree_eyeglasses.xml")
         self.other_eyes = cv2.CascadeClassifier(cv2.data.haarcascades+"haarcascade_righteye_2splits.xml")
@@ -85,7 +86,8 @@ class CameraReview:
             self.mesh = None
 
     def summary(self):
-        return dict(engine="MediaPipe" if self.mesh else "OpenCV", continuity=self.continuity,
+        return dict(expressions=self.expression.summary() if self.expression else None,
+                    engine="MediaPipe" if self.mesh else "OpenCV", continuity=self.continuity,
                     tracks=self.tracks, ranges=self.ranges.copy(), measured=self.measured.copy(), events=list(self.events),
                     truncated=self.truncated)
 
@@ -128,6 +130,8 @@ class CameraReview:
         dx,dy = centres[1]-centres[0]
         if dx < 12:
             return result
+        if self.expression:
+            self.alignment = centres + [x,y]
         self.measured["eyes"] += 1
         result.setdefault("roll", round(math.degrees(math.atan2(dy,dx))))
         result.setdefault("landmarks",2)
@@ -152,12 +156,16 @@ class CameraReview:
         return result
 
     def observe(self, data, seconds):
-        gray = cv2.imdecode(np.frombuffer(data,np.uint8),cv2.IMREAD_GRAYSCALE)
+        self.alignment = None
+        frame = cv2.imdecode(np.frombuffer(data,np.uint8),cv2.IMREAD_COLOR if self.expression else cv2.IMREAD_GRAYSCALE)
+        gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY) if self.expression and frame is not None else frame
         if gray is None:
             raise ValueError("Invalid frame")
         if max(gray.shape)>720:
             scale = 720/max(gray.shape)
             gray = cv2.resize(gray,None,fx=scale,fy=scale)
+            if self.expression:
+                frame = cv2.resize(frame, gray.shape[::-1])
         mean, contrast = float(gray.mean()), float(gray.std())
         boxes = self.detector.detectMultiScale(gray,1.1,5,minSize=(40,40))
         # Keep original detections. Retry a missed frame with contrast normalization.
@@ -184,6 +192,8 @@ class CameraReview:
             center = np.array([x+w/2,y+h/2])
             if self.previous is None or np.linalg.norm(center-self.previous) > .65*w:
                 self.tracks += 1
+                if self.expression:
+                    self.expression.reset()
             self.previous = center
             signals.update(self.features(gray,boxes[0]))
             for key in ("yaw","pitch","roll","iris"):
@@ -201,6 +211,9 @@ class CameraReview:
                 state = "Appearance changed or alignment uncertain"
         if n != 1:
             self.previous = None
+        if self.expression:
+            eyes = self.alignment if state in ("Clear", "Iris offset") else None
+            signals["expression"] = self.expression.observe(frame, eyes, seconds)
         self.timeline(state,round(seconds,2))
         signals["state"] = state
         return signals

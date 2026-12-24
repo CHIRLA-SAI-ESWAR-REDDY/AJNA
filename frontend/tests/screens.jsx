@@ -256,3 +256,14 @@ test('Timed exam explains optional monitoring and evidence limits',()=>{
  assert.match(report,/brightness 21/)
  assert.match(report,/Dismiss event/)
 })
+
+import {ExpressionSummary,LiveExpression} from '../src/components/VisionReview'
+
+test('expression detail separates uncertain predictions from scores',()=>{
+ const data={available:true,model:'MobileFaceNet',counts:{Uncertain:1},samples:[{seconds:1.5,label:'Uncertain',confidence:.42}]}
+ const html=renderToStaticMarkup(<ExpressionSummary data={data}/>)
+ assert.match(html,/1.50 s/)
+ assert.match(html,/Uncertain/)
+ assert.match(html,/excluded from scoring/)
+ assert.match(renderToStaticMarkup(<LiveExpression id="test"/>),/No current estimate/)
+})

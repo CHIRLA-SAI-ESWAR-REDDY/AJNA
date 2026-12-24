@@ -9,6 +9,7 @@ out = root / "dist/Ajna-Windows-RC.zip"
 out.parent.mkdir(exist_ok=True)
 files = {"README.md", "IMPLEMENTATION_PLAN.md", "START.cmd", "start.py", "check_runtime.py",
          "backend/pyproject.toml", "web/index.html", "web/audio-processor.js", "models/README.md"}
+files.update("backend/src/eval_engine/core/vision/"+name for name in ("fer.onnx","Apache-2.0.txt","NOTICE.txt"))
 for folder, pattern in [("backend/src","*.py"), ("docs","*.md"), ("tools","*.py")]:
     files.update(p.relative_to(root).as_posix() for p in (root/folder).rglob(pattern))
 for link in re.findall(r'(?:src|href)="\./([^"]+)"', (root/"web/index.html").read_text(encoding="utf8")):

@@ -1,3 +1,4 @@
+import {LiveExpression} from './VisionReview'
 import {apiOrigin} from '../services/origin.js'
 import {History,ReportTools} from './Reports'
 import {Communication,SpeechTasks,taskLabel} from './Communication'
@@ -108,6 +109,7 @@ export function Attempt({row,candidate,now,change,markDirty}){
    {exam&&row.automatic&&<p>Time expired. Saved answers were submitted automatically.</p>}
    {exam&&!candidate&&['submitted','published'].includes(row.status)&&<Timeline row={row} request={request}/>}
    {row.native_language&&(row.status==='published'||reviewing)&&<Communication row={row} request={request} candidate={candidate}/>}
+   {live&&!candidate&&row.status==='started'&&<LiveExpression key={row.id} id={row.id} request={request}/>}
    {live&&!candidate&&['submitted','published'].includes(row.status)&&<Overview id={row.id}/>}
    {live&&row.status==='published'&&<PublishedReport row={row}/>}
    {candidate&&row.status!=='published'&&<Consent row={row}/>}

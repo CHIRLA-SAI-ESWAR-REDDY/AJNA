@@ -29,3 +29,11 @@ Docker Compose builds the core application with a separate MongoDB volume and a 
 ## Validation boundary
 
 42 selected backend tests passed, including temporary MongoDB, generated audio and camera WebSocket packets, coaching with a test double, consent, roles, reports, model loading logic and offline recovery. 39 frontend tests passed and the production UI built. Physical devices, browser workflow, real speaker benchmarks, calibrated participant data, installed Ollama generation, Docker, hosted CI and installer distribution remain unverified. The earlier Phase 16 telemetry approval issue remains unresolved. This is a local release candidate.
+
+## Phase 17 | Expression estimates
+
+Start a live assignment. After checking devices, the candidate can optionally share expression estimates. The setting defaults off and is bound to the recording ticket. The assigned evaluator can open the started assignment for a live reading refreshed every second. The latest sample expires after three seconds. This requires the existing single-worker capture service. Stop recording to end sharing. After submission, expand Camera timeline under each question.
+
+The bundled OpenCV Zoo MobileFaceNet runs locally using OpenCV DNN. The adjacent NOTICE.txt identifies the unmodified weights and license. SHA-256 is verified before loading. Set AJNA_EXPRESSION_HZ between 0.2 and 5 (default 2). The detector requires one well-lit face and a usable eye pair. It aligns the color crop, normalizes RGB values, and smooths probabilities with 65% current and 35% previous weight. A prediction needs both current and smoothed probability of at least 0.60. This threshold is provisional. Samples are skipped on tracking loss or unreliable alignment.
+
+Each recording retains counts and the latest 360 timestamped probability vectors under vision.expressions. No expression images are stored. Model labels describe visual patterns only. They cannot establish emotional state or suitability and are excluded from scoring. Validate performance on consented representative recordings before deployment.

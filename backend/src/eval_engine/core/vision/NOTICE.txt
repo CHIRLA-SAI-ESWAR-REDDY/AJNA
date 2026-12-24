@@ -1,0 +1,5 @@
+OpenCV Zoo facial_expression_recognition_mobilefacenet_2022july.onnx
+Unmodified weights renamed fer.onnx. Apache License 2.0 (see Apache-2.0.txt).
+Copyright (C) 2022, Shenzhen Institute of Artificial Intelligence and Robotics for Society.
+https://github.com/opencv/opencv_zoo/tree/main/models/facial_expression_recognition
+SHA256 4f61307602fc089ce20488a31d4e4614e3c9753a7d6c41578c854858b183e1a9
