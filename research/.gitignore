@@ -1,0 +1,11 @@
+literature_review/cache/
+mcp/node_modules/
+**/.env*
+**/__pycache__/
+dataset/raw/
+dataset/private/
+*.wav
+*.mp4
+*.npy
+*.npz
+*.pt

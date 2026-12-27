@@ -16,7 +16,7 @@ dependencies = [
     "python-multipart>=0.0.9",
     "websockets>=12.0",
     "numpy>=1.26.0",
-    "opencv-python-headless>=4.10.0",
+    "opencv-python-headless>=4.10.0,<5",
     "PyJWT>=2.8,<3", "bcrypt>=4", "motor>=3.6,<4", "pymongo>=4.9,<5",
     "regex", "scipy", "scikit-learn", "email-validator"
 ]
